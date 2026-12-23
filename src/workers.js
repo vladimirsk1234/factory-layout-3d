@@ -16,7 +16,7 @@ export function buildWorkers(scene, staticObs = []) {
   const vest = M('#ea580c'), stripe = M('#facc15'), beltM = M('#18181b'), boot = M('#1b1f24');
   const glass = M('#93c5fd'), eyeM = M('#1e293b'), collarM = M('#e2e8f0');
   const boxMat = M('#c69c6d'), tapeMat = M('#e5d3b3'), doorMat = M('#94a3b8'), woodDoor = M('#b08968');
-  const cncDoorMat = M('#2b3138'), cncWinMat = M('#7dd3fc'), mopStick = M('#c7a47c'), mopHead = M('#e2e8f0'), bucketMat = M('#eab308');
+  const mopStick = M('#c7a47c'), mopHead = M('#e2e8f0'), bucketMat = M('#eab308');
   const cartMat = M('#2563eb'), cartWheel = M('#1e293b');
 
   // Общие органические геометрии
@@ -101,37 +101,28 @@ export function buildWorkers(scene, staticObs = []) {
     return { root, upper, head, lArm, rArm, lLeg, rLeg };
   }
 
-  function makeCncDoor(w, h) {
-    const g = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), cncDoorMat);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, h * 0.52, 0.06), cncWinMat);
-    win.position.y = h * 0.08;
-    g.add(frame, win); group.add(g);
-    return g;
-  }
-
   // 1) Привязанные к станкам/участкам рабочие (19 человек)
   const anchored = [
-    { id: 'p700', lx: -0.2, lz: 1.85, lr: Math.PI, role: 'cnc', ph: 0.2, door: { lx: -0.3, ly: 1.5, lz: 1.46, w: 1.15, h: 1.2, slide: 0.8 } },
-    { id: 'p400', lx: 0.1, lz: 1.58, lr: Math.PI, role: 'cnc', ph: 1.1, door: { lx: -0.1, ly: 1.4, lz: 1.2, w: 0.9, h: 1.0, slide: 0.6 } },
-    { id: 'p2600a', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 1.8, door: { lx: -0.2, ly: 1.35, lz: 0.98, w: 0.85, h: 0.95, slide: 0.6 } },
-    { id: 'p2600b', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 2.5, door: { lx: -0.2, ly: 1.35, lz: 0.98, w: 0.85, h: 0.95, slide: 0.6 } },
-    { id: 'p300', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 3.2, door: { lx: -0.1, ly: 1.3, lz: 0.97, w: 0.85, h: 0.95, slide: 0.55 } },
-    { id: 'dnm750', lx: 0.1, lz: 2.1, lr: Math.PI, role: 'cnc', ph: 0.0, door: { lx: -0.1, ly: 1.5, lz: 1.72, w: 0.95, h: 1.1, slide: 0.7 } },
-    { id: 'dnm6700', lx: 0.1, lz: 1.68, lr: Math.PI, role: 'cnc', ph: 0.9, door: { lx: -0.1, ly: 1.5, lz: 1.3, w: 0.9, h: 1.05, slide: 0.65 } },
-    { id: 'f650', lx: 0.1, lz: 1.65, lr: Math.PI, role: 'cnc', ph: 2.8, door: { lx: -0.1, ly: 1.45, lz: 1.28, w: 0.9, h: 1.05, slide: 0.65 } },
-    { id: 'f500', lx: 0.1, lz: 1.7, lr: Math.PI, role: 'cnc', ph: 3.7, door: { lx: -0.1, ly: 1.45, lz: 1.34, w: 0.88, h: 1.05, slide: 0.6 } },
-    { id: 'vx500', lx: 0.1, lz: 1.55, lr: Math.PI, role: 'cnc', ph: 4.5, door: { lx: -0.1, ly: 1.45, lz: 1.18, w: 0.85, h: 1.0, slide: 0.6 } },
-    { id: 'l2100', lx: 0.1, lz: 1.25, lr: Math.PI, role: 'cnc', ph: 5.1, door: { lx: -0.15, ly: 1.3, lz: 0.86, w: 0.8, h: 0.9, slide: 0.55 } },
-    { id: 'l300', lx: 0.1, lz: 1.26, lr: Math.PI, role: 'cnc', ph: 5.8, door: { lx: -0.15, ly: 1.25, lz: 0.89, w: 0.8, h: 0.85, slide: 0.5 } },
-    { id: 'hwacheon', lx: 0.1, lz: 0.72, lr: Math.PI, role: 'cnc', ph: 4.1, door: { lx: -0.1, ly: 1.45, lz: 0.34, w: 0.9, h: 1.05, slide: 0.6 } },
-    { id: 'feeler', lx: 0.25, lz: 1.25, lr: Math.PI, role: 'cnc', ph: 2.2, door: { lx: 0.25, ly: 1.25, lz: 0.86, w: 0.8, h: 0.85, slide: 0.5 } },
+    { id: 'p700', lx: -0.2, lz: 1.85, lr: Math.PI, role: 'cnc', ph: 0.2 },
+    { id: 'p400', lx: 0.1, lz: 1.58, lr: Math.PI, role: 'cnc', ph: 1.1 },
+    { id: 'p2600a', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 1.8 },
+    { id: 'p2600b', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 2.5 },
+    { id: 'p300', lx: 0.1, lz: 1.35, lr: Math.PI, role: 'cnc', ph: 3.2 },
+    { id: 'dnm750', lx: 0.1, lz: 2.1, lr: Math.PI, role: 'cnc', ph: 0.0 },
+    { id: 'dnm6700', lx: 0.1, lz: 1.68, lr: Math.PI, role: 'cnc', ph: 0.9 },
+    { id: 'f650', lx: 0.1, lz: 1.65, lr: Math.PI, role: 'cnc', ph: 2.8 },
+    { id: 'f500', lx: 0.1, lz: 1.7, lr: Math.PI, role: 'cnc', ph: 3.7 },
+    { id: 'vx500', lx: 0.1, lz: 1.55, lr: Math.PI, role: 'cnc', ph: 4.5 },
+    { id: 'l2100', lx: 0.1, lz: 1.25, lr: Math.PI, role: 'cnc', ph: 5.1 },
+    { id: 'l300', lx: 0.1, lz: 1.26, lr: Math.PI, role: 'cnc', ph: 5.8 },
+    { id: 'hwacheon', lx: 0.1, lz: 0.72, lr: Math.PI, role: 'cnc', ph: 4.1 },
+    { id: 'feeler', lx: 0.25, lz: 1.25, lr: Math.PI, role: 'cnc', ph: 2.2 },
     { id: 'saw1', lx: 0.15, lz: 1.45, lr: Math.PI, role: 'saw', ph: 2.1, hiVis: true },
     { id: 'debur', lx: -1.18, lz: 0.0, lr: Math.PI / 2, role: 'debur', ph: 0.8 },
     { id: 'packing', lx: 0.0, lz: 1.55, lr: Math.PI, role: 'pack', ph: 1.3 },
     { id: 'carton1', lx: 0.0, lz: 0.78, lr: Math.PI, role: 'pack', ph: 3.1 },
     { id: 'cmm', lx: -0.35, lz: 0.35, lr: -Math.PI / 2, role: 'inspect', ph: 1.9, inside: true },
-  ].map((o, i) => ({ ...o, p: makePerson(i, !!o.hiVis), doorMesh: o.door ? makeCncDoor(o.door.w, o.door.h) : null, pos: [0, 0] }));
+  ].map((o, i) => ({ ...o, p: makePerson(i, !!o.hiVis), pos: [0, 0] }));
 
   // Анимированная пильная рама и вспышка реза на Saw 1
   const sawArm = new THREE.Group();
@@ -268,7 +259,6 @@ export function buildWorkers(scene, staticObs = []) {
     for (const o of anchored) {
       const s = state?.[o.id], vis = !!s && !s.hide && !s.deleted;
       o.p.root.visible = vis;
-      if (o.doorMesh) o.doorMesh.visible = vis;
       if (!vis) continue;
 
       o.p.root.position.set(o.pos[0], 0, o.pos[1]);
@@ -281,11 +271,6 @@ export function buildWorkers(scene, staticObs = []) {
         rArm.sh.rotation.x = -0.5 - openAmt * 0.75; rArm.elbow.rotation.x = -0.5 - openAmt * 0.3;
         lArm.sh.rotation.x = -0.3 - openAmt * 0.45; lArm.elbow.rotation.x = -0.4;
         upper.rotation.x = 0.04 + openAmt * 0.14;
-        if (o.doorMesh) {
-          const d = o.door, [dx, dz] = rotatePoint(d.lx + openAmt * d.slide, d.lz, s.r);
-          o.doorMesh.position.set(s.x + dx, d.ly, s.z + dz);
-          o.doorMesh.rotation.y = THREE.MathUtils.degToRad(s.r);
-        }
       } else if (o.role === 'debur' || o.role === 'pack') {
         head.rotation.x = 0.25;
         lArm.sh.rotation.x = -0.65 + Math.sin(t * 4.2) * 0.12; lArm.elbow.rotation.x = -0.7;
