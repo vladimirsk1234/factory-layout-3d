@@ -10,6 +10,8 @@ const KIND = {
   metal: { roughness: 0.6, metalness: 0.3 },
   gloss: { roughness: 0.55, metalness: 0.05 },
   glass: { roughness: 0.6, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false },
+  clear: { roughness: 0.8, metalness: 0, transparent: true, opacity: 0.09, depthWrite: false },
+  slat: { roughness: 0.9, metalness: 0, transparent: true, opacity: 0.38, depthWrite: false },
   glow: { roughness: 0.5, metalness: 0 },
 };
 
@@ -18,7 +20,7 @@ export function mat(color, kind = 'paint') {
   if (!matCache.has(key)) {
     const m = new THREE.MeshStandardMaterial({ color, ...KIND[kind] });
     if (kind === 'glow') { m.emissive = new THREE.Color(color); m.emissiveIntensity = 0.85; }
-    if (kind === 'glass') m.side = THREE.DoubleSide;
+    if (['glass', 'clear', 'slat'].includes(kind)) m.side = THREE.DoubleSide;
     matCache.set(key, m);
   }
   return matCache.get(key);
@@ -80,7 +82,7 @@ class Kit {
   done() {
     for (const [m, gs] of this.parts) {
       const mesh = new THREE.Mesh(mergeGeometries(gs.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; })), m);
-      mesh.castShadow = !m.transparent; mesh.receiveShadow = true;
+      mesh.castShadow = !m.transparent && !m.emissive?.getHex(); mesh.receiveShadow = true;
       this.group.add(mesh);
     }
     return this.group;
@@ -341,40 +343,46 @@ function ibarmia() {
 }
 
 function cmm(s) {
-  const k = new Kit(), W = s.w / 1000, D = s.d / 1000, H1 = s.h / 1000, H2 = 2.7, F = D / 2, gl = mat('#cfe6ea', 'glass'), al = mat('#d6dade', 'metal'), bk = mat(INK);
+  const k = new Kit(), W = s.w / 1000, D = s.d / 1000, H1 = s.h / 1000, H2 = 2.7, F = D / 2, gl = mat('#dff0f2', 'clear'), al = mat('#eceff1'), bk = mat('#22262b');
   const n = 5, pw = W / n, xs = [0, 1, 2, 3, 4, 5].map((i) => -W / 2 + i * pw), xs2 = xs[3];
   k.box(0, 0, 0, W, 0.012, D, mat('#c8cbcd', 'matte'));
   const t = 0.055;
   for (const z of [F - t / 2, -F + t / 2]) for (let i = 0; i <= n; i++) k.box(Math.max(-W / 2 + t / 2, Math.min(W / 2 - t / 2, xs[i])), 0, z, t, i <= 3 ? H1 : H2, t, al);
   for (const x of [-W / 2 + t / 2, W / 2 - t / 2]) k.box(x, 0, 0, t, x < 0 ? H1 : H2, t, al);
   for (const z of [F - t / 2, -F + t / 2]) {
-    k.box(0, 0, z, W, 0.07, t, al); k.box(0, 0.62, z, W, 0.03, t * 0.7, al); k.box(0, H2 - 0.1, z, W, 0.12, t + 0.01, bk);
-    k.box((-W / 2 + xs2) / 2, H1 - 0.1, z, xs2 + W / 2, 0.1, t + 0.01, bk);
+    k.box(0, 0, z, W, 0.07, t, al); k.box(0, 0.5, z, W, 0.03, t * 0.7, al); k.box(0, 2.1, z, W, 0.05, t * 0.8, al); k.box(0, H2 - 0.1, z, W, 0.12, t + 0.01, al);
+    k.box((-W / 2 + xs2) / 2, H1 - 0.1, z, xs2 + W / 2, 0.1, t + 0.01, al);
     for (let i = 0; i < n; i++) k.box(xs[i] + pw / 2, 0.07, z, pw - t, (i < 3 ? H1 : H2) - 0.17, 0.012, gl);
   }
   for (const [x, h] of [[-W / 2 + t / 2, H1], [W / 2 - t / 2, H2]]) {
-    k.box(x, 0, 0, t, 0.07, D, al); k.box(x, h - 0.1, 0, t + 0.01, 0.1, D, bk);
+    k.box(x, 0, 0, t, 0.07, D, al); k.box(x, h - 0.1, 0, t + 0.01, 0.1, D, al);
     for (const q of [-1, 1]) k.box(x, 0.07, q * D / 4, 0.012, h - 0.17, D / 2 - t, gl);
   }
-  k.box(xs2, H2, 0, 0.012, H1 - H2 - 0.1, D - t, gl); k.box(xs2, H2 - 0.1, 0, t, 0.1, D, bk); k.box(xs2, H1 - 0.1, 0, t, 0.1, D, bk);
+  k.box(xs2, H2, 0, 0.012, H1 - H2 - 0.1, D - t, gl); k.box(xs2, H2 - 0.1, 0, t, 0.1, D, al); k.box(xs2, H1 - 0.1, 0, t, 0.1, D, al);
+  // Низ стекла закрыт полупрозрачной полосой с горизонтальными прорезями
+  const sl = mat('#dcdcc0', 'slat'), sg = mat('#f3f4ec', 'slat');
+  for (const z of [F - t / 2, -F + t / 2]) for (let i = 0; i < n; i++) { k.box(xs[i] + pw / 2, 0.07, z, pw - t, 0.42, 0.02, sl); for (let j = 0; j < 8; j++) k.box(xs[i] + pw / 2, 0.1 + j * 0.048, z, pw * 0.84, 0.016, 0.032, sg); }
+  for (const x of [-W / 2 + t / 2, W / 2 - t / 2]) for (const q of [-1, 1]) { k.box(x, 0.07, q * D / 4, 0.02, 0.42, D / 2 - t, sl); for (let j = 0; j < 8; j++) k.box(x, 0.1 + j * 0.048, q * D / 4, 0.032, 0.016, D * 0.42, sg); }
+  for (const x of [-W / 2 + t / 2, W / 2 - t / 2]) { k.box(x, 0.5, 0, t * 0.7, 0.03, D, al); k.box(x, 2.1, 0, t * 0.8, 0.05, D, al); k.box(x, 0.07, 0, t, 2.1, t, al); }
   // Дверь в правом торце и световые панели
   k.box(W / 2 - 0.02, 0.05, F * 0.35, 0.07, 2.15, 0.05, al); k.box(W / 2 - 0.02, 0.05, F * 0.35 - 0.95, 0.07, 2.15, 0.05, al); k.box(W / 2 + 0.02, 1.0, F * 0.35 - 0.12, 0.05, 0.3, 0.03, bk);
-  for (let i = 0; i < 3; i++) for (const q of [-0.8, 0.8]) k.box(xs[i] + pw / 2, H1 - 0.13, q, pw * 0.62, 0.02, 0.6, mat('#ffffff', 'glow'));
-  for (let i = 3; i < 5; i++) for (const q of [-0.8, 0.8]) k.box(xs[i] + pw / 2, H2 - 0.13, q, pw * 0.62, 0.02, 0.6, mat('#ffffff', 'glow'));
+  for (let i = 0; i < 3; i++) for (const q of [-0.8, 0.8]) k.add(new THREE.PlaneGeometry(pw * 0.86, 1.25), mat('#f4f7f9', 'glow'), xs[i] + pw / 2, H1 - 0.12, q, [Math.PI / 2, 0, 0]);
+  for (let i = 3; i < 5; i++) for (const q of [-0.8, 0.8]) k.add(new THREE.PlaneGeometry(pw * 0.86, 1.25), mat('#f4f7f9', 'glow'), xs[i] + pw / 2, H2 - 0.12, q, [Math.PI / 2, 0, 0]);
   // Наружный блок кондиционера на низкой крыше
   k.box(xs2 + 0.75, H2 + 0.02, F - 0.55, 1.2, 0.06, 0.8, al);
   k.box(xs2 + 0.75, H2 + 0.08, F - 0.55, 1.0, 0.72, 0.6, mat('#d8d2c2'), { r: 0.03 });
   k.box(xs2 + 0.75, H2 + 0.14, F - 0.24, 0.86, 0.6, 0.02, mat('#8a8371', 'matte'));
   k.box(xs2 + 0.75, H2 - 0.42, F - 0.2, 1.1, 0.26, 0.2, mat('#eceff1'), { r: 0.04 });
-  // Мостовая CMM: 1277×1908×2777
-  const cx = xs[1] + 0.15, gr = mat('#2c3036', 'gloss');
-  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(cx + a * 0.42, 0, b * 0.65, 0.14, 0.48, 0.14, bk);
-  k.box(cx, 0.48, 0, 1.0, 0.22, 1.65, gr, { r: 0.01 });
-  for (const a of [-1, 1]) k.box(cx + a * 0.55, 0.62, -0.1, 0.14, 1.12, 0.4, mat('#3a4048'), { r: 0.03 });
-  k.box(cx, 1.62, -0.1, 1.277, 0.26, 0.34, mat('#2f353c'), { r: 0.04 });
-  k.box(cx + 0.1, 1.2, 0.1, 0.24, 1.577, 0.22, mat('#e8ebee'), { r: 0.03 });
-  k.cyl(cx + 0.1, 0.95, 0.1, 0.03, 0.26, mat(STEEL, 'metal')); k.cyl(cx + 0.1, 0.8, 0.1, 0.006, 0.16, mat('#c81e1e'));
-  k.text('HEXAGON', cx - 0.25, 1.75, 0.075, 0.13, { color: '#8fd3c8' });
+  // Мостовая CMM: 1277×1908×2777, чёрная, со светлым корпусом пиноли
+  const cx = xs[1] + 0.15, gr = mat('#2a2e33'), lg = mat('#dfe3e2');
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(cx + a * 0.42, 0, b * 0.65, 0.16, 0.5, 0.16, bk);
+  k.box(cx, 0.5, 0, 1.1, 0.24, 1.8, gr, { r: 0.01 });
+  for (const a of [-1, 1]) k.box(cx + a * 0.56, 0.6, -0.1, 0.14, 1.12, 0.42, bk, { r: 0.03 });
+  k.box(cx, 1.66, -0.1, 1.277, 0.24, 0.34, bk, { r: 0.03 });
+  k.box(cx + 0.1, 1.5, 0.16, 0.3, 0.52, 0.2, lg, { r: 0.09 }); k.box(cx + 0.1, 2.0, 0.16, 0.09, 0.777, 0.09, bk, { r: 0.02 });
+  k.box(cx + 0.1, 1.12, 0.16, 0.08, 0.4, 0.08, mat(STEEL, 'metal')); k.cyl(cx + 0.1, 0.98, 0.16, 0.028, 0.14, bk); k.cyl(cx + 0.1, 0.86, 0.16, 0.005, 0.12, mat('#c81e1e'));
+  k.box(cx + 0.1, 1.7, 0.262, 0.06, 0.14, 0.006, mat('#2f9e7e'));
+  k.text('HEXAGON', cx - 0.32, 1.78, 0.074, 0.1, { color: '#8fd3c8' });
   // Рабочее место, гранитный стол с приборами
   k.box(xs2 - 0.35, 0.72, 0.9, 0.8, 0.04, 0.6, mat('#e5e7eb')); for (const a of [-1, 1]) k.box(xs2 - 0.35 + a * 0.36, 0, 0.9, 0.04, 0.72, 0.5, bk);
   k.box(xs2 - 0.35, 0.86, 0.8, 0.5, 0.32, 0.03, bk); k.box(xs2 - 0.35, 0.88, 0.82, 0.46, 0.27, 0.01, mat('#2b6cb0', 'glow'));
@@ -382,34 +390,61 @@ function cmm(s) {
   k.box(tx, 0.62, 0.35, 1.9, 0.26, 1.1, gr, { r: 0.01 });
   for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(tx + a * 0.75, 0, 0.35 + b * 0.38, 0.12, 0.62, 0.12, bk);
   k.box(tx - 0.3, 0.88, 0.2, 0.2, 0.06, 0.2, bk); k.box(tx - 0.3, 0.94, 0.2, 0.06, 0.8, 0.06, mat(STEEL, 'metal')); k.box(tx - 0.22, 1.35, 0.2, 0.16, 0.12, 0.1, bk);
-  k.box(tx + 0.6, 0.88, 0.35, 0.42, 0.3, 0.36, mat('#3b4149'), { r: 0.03 });
+  k.box(tx, 0.18, 0.35, 1.5, 0.04, 0.8, bk); k.box(tx - 0.2, 0.22, 0.35, 0.55, 0.2, 0.4, mat('#c3c8cc'), { r: 0.04 });
+  // MIC TRAC MT-3000: корпус, каретка, цифровой индикатор
+  const fz = 0.62, fx = tx + 0.4, md = mat('#33383f');
+  k.box(fx, 0.88, fz, 0.95, 0.2, 0.22, md, { r: 0.01 }); k.box(fx, 1.08, fz, 0.8, 0.03, 0.1, mat(STEEL, 'metal')); for (const q of [-0.36, 0.3]) k.box(fx + q, 1.08, fz, 0.14, 0.1, 0.16, md);
+  k.cyl(fx + 0.42, 1.11, fz + 0.1, 0.04, 0.06, mat(STEEL, 'metal'), { rot: [Math.PI / 2, 0, 0] }); k.cyl(fx + 0.1, 1.08, fz - 0.05, 0.02, 0.2, md);
+  k.box(fx + 0.1, 1.27, fz - 0.03, 0.34, 0.17, 0.12, mat('#8b9198'), { r: 0.02 }); k.box(fx + 0.03, 1.31, fz + 0.032, 0.15, 0.09, 0.006, mat('#2f5f86', 'glow'));
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) k.box(fx + 0.17 + i * 0.035, 1.3 + j * 0.035, fz + 0.032, 0.024, 0.024, 0.008, mat('#e5e7eb'));
+  k.text('MIC TRAC MT-3000', fx + 0.12, 1.02, fz + 0.113, 0.055, { color: '#f4f6f8' }); k.text('GAGEMAKER', fx - 0.22, 0.95, fz + 0.113, 0.055, { color: '#cfd4d9' });
   k.cyl(tx - 0.75, 0.88, 0.6, 0.045, 0.24, mat('#f1f5f9')); k.cyl(tx - 0.6, 0.88, 0.66, 0.045, 0.24, mat('#f1f5f9'));
   return k.done();
 }
 
+// HYDMECH S-20A по фото: рама опускается вправо к двигателю, пульт стоит отдельно
 function saw(s) {
-  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, g = mat('#a7acae'), b = mat('#22262b');
-  k.box(-0.1, 0, -0.1, w * 0.8, 0.52, d * 0.42, b, { r: 0.03 });
-  k.box(-0.1, 0.52, -0.1, w * 0.55, 0.267, d * 0.34, b, { r: 0.02 });
-  k.box(-0.05, 0.75, -0.1, w * 0.5, 0.037, d * 0.62, mat(STEEL, 'metal'));
-  for (let i = 0; i < 7; i++) k.cyl(-0.15, 0.755, -d / 2 + 0.06 + i * 0.12, 0.03, 0.62, mat(STEEL, 'metal'), { rot: [0, 0, Math.PI / 2], seg: 12 });
-  k.box(-0.15, 0.1, -d / 2 + 0.4, 0.62, 0.62, 0.05, b);
-  // Пильная рама с двумя шкивами
-  const zf = d * 0.06, tilt = 0.09;
-  k.box(0, h - 0.26, zf, w * 0.98, 0.17, 0.2, g, { r: 0.04, rot: [0, 0, tilt] });
-  k.cyl(-w * 0.36, 0.72, zf, 0.255, 0.16, g, { rot: [Math.PI / 2, 0, 0], seg: 36 });
-  k.cyl(w * 0.36, 0.84, zf, 0.255, 0.16, g, { rot: [Math.PI / 2, 0, 0], seg: 36 });
-  for (const x of [-0.22, 0.32]) k.box(x, 0.82, zf + 0.02, 0.09, 0.36, 0.09, mat(GREY, 'metal'));
-  k.box(0.02, 0.86, zf + 0.02, 0.5, 0.03, 0.006, mat(STEEL, 'metal'));
-  k.box(0.02, 0.79, zf - 0.2, 0.7, 0.16, 0.1, mat(GREY), { r: 0.02 });
-  k.cyl(w * 0.4, 0.95, zf - 0.22, 0.09, 0.26, mat('#5b6168'), { rot: [Math.PI / 2, 0, 0] });
-  // Пульт
-  k.box(w * 0.33, 0, d / 2 - 0.2, 0.52, 0.86, 0.36, b, { r: 0.02 });
-  k.box(w * 0.33, 0.86, d / 2 - 0.2, 0.56, 0.14, 0.38, mat('#d5d8d6'), { r: 0.03, rot: [0.35, 0, 0] });
-  k.box(w * 0.33, 0.97, d / 2 - 0.16, 0.4, 0.03, 0.2, mat('#1f2937'), { rot: [0.35, 0, 0] });
-  for (let i = 0; i < 4; i++) k.cyl(w * 0.33 - 0.15 + i * 0.1, 0.985, d / 2 - 0.1, 0.018, 0.03, mat(['#c81e1e', '#22c55e', '#f59e0b', '#2563eb'][i]), { seg: 12 });
-  k.text('HYD·MECH', -w * 0.2, h - 0.23, zf + 0.108, 0.13, { color: '#1a1a1a', bg: '#f2c300', rot: [0, 0, tilt] });
-  k.text('S-20A', w * 0.22, h - 0.155, zf + 0.108, 0.12, { color: '#b98900', rot: [0, 0, tilt] });
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, F = d / 2, T = 0.787;
+  const g = mat('#b4b9bd'), old = s.look === 'old', b = mat(old ? '#4a4f56' : '#262b31'), st = mat(STEEL, 'metal'), con = mat('#dfe1df'), yel = '#f5c400', rx = [Math.PI / 2, 0, 0];
+  const bx = -0.35, bw = 1.3, bz = F - 0.72;
+  // Тумба, губки и стол 787 мм
+  for (const x of [bx - bw / 2 + 0.1, bx + bw / 2 - 0.1]) for (const z of [bz - 0.32, bz + 0.32]) k.box(x, 0, z, 0.1, 0.07, 0.1, b);
+  k.box(bx, 0.07, bz, bw, 0.43, 0.8, b, { r: 0.015 }); k.box(bx, 0.5, bz, bw + 0.05, 0.035, 0.85, b);
+  k.box(bx + 0.15, 0.535, bz - 0.05, 0.66, T - 0.575, 0.6, b); k.box(bx + 0.15, T - 0.04, bz - 0.05, 0.72, 0.04, 0.7, mat('#4b5259', 'metal'));
+  k.box(bx - 0.2, T, bz - 0.12, 0.12, 0.2, 0.42, b, { r: 0.01 }); k.box(bx + 0.52, T, bz - 0.12, 0.09, 0.17, 0.42, b, { r: 0.01 });
+  k.box(bx + 0.12, T, bz + 0.16, 0.42, 0.05, 0.1, mat('#6b5648', 'metal'), { rot: [0, -0.35, 0] });
+  // Рольганг подачи за пилой
+  for (const q of [-1, 1]) k.box(bx + 0.15 + q * 0.36, T - 0.13, -F + 0.42, 0.04, 0.1, 0.84, b);
+  for (let i = 0; i < 6; i++) k.cyl(bx + 0.15, T - 0.045, -F + 0.07 + i * 0.14, 0.035, 0.68, st, { rot: [0, 0, Math.PI / 2], seg: 14 });
+  for (const q of [-1, 1]) k.box(bx + 0.15 + q * 0.34, 0, -F + 0.08, 0.05, T - 0.13, 0.05, b);
+  // Пильная рама одним профилем
+  const zf = bz - 0.12, t = 0.2, E = w / 2, sh = new THREE.Shape([[-E, 0.83], [-E + 0.03, h - 0.06], [-E + 0.34, h], [E - 0.17, h - 0.3], [E - 0.15, h - 0.42], [0.62, h - 0.5], [0.3, h - 0.35], [-0.42, h - 0.215], [-0.5, h - 0.25], [-0.6, 0.79]].map(([x, y]) => new THREE.Vector2(x, y)));
+  k.add(new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 }), g, 0, 0, zf - t / 2);
+  const f = zf + t / 2 + 0.012, slope = -Math.atan2(0.3, w - 0.51), top = (x) => h - (0.3 * (x + E - 0.34)) / (w - 0.51);
+  k.box(-0.87, 0.94, f, 0.27, 0.23, 0.03, b); k.cyl(-0.87, 1.055, f + 0.03, 0.05, 0.05, st, { rot: rx }); k.box(-0.8, 0.95, f + 0.04, 0.03, 0.26, 0.03, st); k.cyl(-0.8, 1.17, f + 0.04, 0.018, 0.12, mat('#c81e1e'), { seg: 10 });
+  for (let i = 0; i < 4; i++) k.box(-1.09 + i * 0.145, 0.83, f, 0.014, 0.09, 0.03, g);
+  // Полотно и направляющие
+  for (const x of [-0.42, 0.22]) { k.box(x, 0.9, zf + 0.03, 0.08, top(x) - 1.0, 0.09, g, { r: 0.01 }); k.box(x, 0.85, zf + 0.03, 0.1, 0.09, 0.12, b); }
+  k.box(-0.1, 0.845, zf, 1.1, 0.03, 0.005, st);
+  // Редуктор и двигатель справа, гидроцилиндр подъёма
+  k.box(0.74, 0.8, f + 0.03, 0.24, 0.2, 0.14, mat('#a3a9ad'), { r: 0.04 }); k.cyl(0.74, 0.9, f + 0.12, 0.08, 0.05, g, { rot: rx });
+  k.cyl(1.0, 0.91, f + 0.04, 0.085, 0.27, mat('#8d9499'), { rot: [0, 0, Math.PI / 2] }); k.cyl(1.145, 0.91, f + 0.04, 0.092, 0.06, mat('#7a8187'), { rot: [0, 0, Math.PI / 2] });
+  k.box(0.72, 0.1, zf - 0.22, 0.5, 0.78, 0.26, b); k.cyl(0.38, 0.52, zf + 0.12, 0.035, 0.46, b); k.cyl(0.38, 0.9, zf + 0.12, 0.018, 0.12, st);
+  // Отдельный пульт
+  const cx = E - 0.4, cz = F - 0.27, tilt = 0.5;
+  k.box(cx, 0, cz, 0.64, 0.74, 0.44, b, { r: 0.01 }); k.box(cx, 0.73, cz, 0.79, 0.1, 0.5, con, { r: 0.015 });
+  k.box(cx, 0.86, cz - 0.02, 0.79, 0.07, 0.5, con, { r: 0.015, rot: [tilt, 0, 0] }); k.box(cx, 0.8, cz - 0.17, 0.77, 0.2, 0.14, con);
+  const on = (x, u, r, hh, m) => k.cyl(cx + x, 0.895 + 0.037 * Math.cos(tilt) - u * Math.sin(tilt), cz - 0.02 + 0.037 * Math.sin(tilt) + u * Math.cos(tilt), r, hh, m, { rot: [tilt, 0, 0], seg: 14 });
+  const plate = (x, u, pw, pd, m, up = 0) => k.box(cx + x, 0.892 + (0.037 + up) * Math.cos(tilt) - u * Math.sin(tilt), cz - 0.02 + (0.037 + up) * Math.sin(tilt) + u * Math.cos(tilt), pw, 0.006, pd, m, { rot: [tilt, 0, 0] });
+  plate(0.08, 0, 0.42, 0.3, mat('#2b323b')); if (old) for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) plate(-0.07 + i * 0.045, -0.02 + j * 0.05, 0.03, 0.03, mat(['#3d9be0', '#f0c02c', '#3fae49'][(i + j) % 3]), 0.004); else plate(0.03, -0.04, 0.19, 0.12, mat('#8fa3a0', 'glow'), 0.004); plate(-0.28, 0, 0.14, 0.3, mat('#1b1f24'));
+  on(0.23, -0.09, 0.024, 0.05, mat('#d11f1f')); for (let i = 0; i < 5; i++) on(-0.05 + i * 0.045, 0.07, 0.011, 0.02, mat('#d7dbde')); for (const u of [-0.08, 0.05]) on(-0.28, u, 0.035, 0.03, mat('#111418'));
+  // Наклейки
+  const face = (txt, x, y, z, hh, o) => k.text(txt, x, y, z, hh, o);
+  face(old ? 'HYD-MECH' : 'HYDMECH', -0.62, top(-0.62) - 0.085, f + 0.002, 0.095, { color: '#15181b', bg: yel, rot: [0, 0, slope] }); face('S-20A', 0.45, top(0.45) - 0.09, f + 0.002, 0.11, { color: old ? '#d9a800' : yel, bg: old ? null : '#15181b', rot: [0, 0, slope] });
+  for (const [x, c] of [[-0.31, '#3fae49'], [-0.15, '#f0a02c'], [0.01, '#3d9be0'], [0.17, '#3d9be0']]) k.box(x, top(x) - 0.145, f - 0.006, 0.15, 0.1, 0.012, mat(c, 'matte'), { rot: [0, 0, slope] });
+  k.box(bx - 0.05, 0.16, bz + 0.403, 0.44, 0.27, 0.006, mat(yel, 'matte')); for (const x of [-0.14, 0, 0.14]) k.box(bx - 0.05 + x, 0.19, bz + 0.407, 0.11, 0.17, 0.004, mat('#f4f4ef', 'matte'));
+  // Табличка на стойке: у новой пилы белая с красным, у старой чёрная с жёлтым
+  k.box(cx - 0.07, 0.3, cz + 0.223, 0.4, 0.4, 0.006, mat(old ? '#1d2024' : '#f4f4f2', 'matte')); for (const y of [0.55, 0.66]) k.box(cx - 0.07, y, cz + 0.227, old ? 0.28 : 0.38, old ? 0.018 : 0.035, 0.004, mat(old ? yel : '#b3202a', 'matte'));
   return k.done();
 }
 

@@ -66,6 +66,9 @@ flat.mouseButtons.LEFT = THREE.MOUSE.PAN; flat.touches.ONE = THREE.TOUCH.PAN;
 const composer = lite ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
 const base = new RenderPass(scene, cam), ao = new GTAOPass(scene, cam, 2, 2), bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.1, 0.3, 1.4);
 ao.blendIntensity = 1; ao.updateGtaoMaterial({ radius: 0.45, thickness: 0.3, scale: 1.2 });
+// Стекло и прозрачные будущие станки не участвуют в затенении, иначе за ними темнеет
+const hideLines = ao._overrideVisibility.bind(ao);
+ao._overrideVisibility = () => { hideLines(); scene.traverseVisible((o) => { if (o.isMesh && o.material.transparent) ao._visibilityCache.push(o); }); for (const o of ao._visibilityCache) o.visible = false; };
 if (composer) for (const q of [base, ao, bloom, new OutputPass()]) composer.addPass(q);
 function draw() {
   const plan = mode === 'plan';
