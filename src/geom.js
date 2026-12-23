@@ -94,10 +94,10 @@ export function directionalGap(polysA, polysB, [dx, dz]) {
 }
 
 export const DIRS = [
-  { key: 'left', v: [-1, 0], arrow: '←', name: 'влево' },
-  { key: 'right', v: [1, 0], arrow: '→', name: 'вправо' },
-  { key: 'up', v: [0, -1], arrow: '↑', name: 'вверх' },
-  { key: 'down', v: [0, 1], arrow: '↓', name: 'вниз' },
+  { key: 'left', v: [-1, 0], arrow: '←', name: 'left' },
+  { key: 'right', v: [1, 0], arrow: '→', name: 'right' },
+  { key: 'up', v: [0, -1], arrow: '↑', name: 'up' },
+  { key: 'down', v: [0, 1], arrow: '↓', name: 'down' },
 ];
 
 export function nearest(polys, obstacles, dir) {
@@ -114,5 +114,5 @@ export function fmtLen(m, unit) {
     const t = m / IN, ft = Math.floor(t / 12);
     return `${t.toFixed(1)}″` + (t >= 36 ? ` (${ft}′ ${Math.round(t - ft * 12)}″)` : '');
   }
-  return `${Math.round(m * 1000).toLocaleString('ru-RU')} мм`;
+  return `${Math.round(m * 1000).toLocaleString('en-US')} mm`;
 }

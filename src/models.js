@@ -310,7 +310,6 @@ const VMC = {
   f650: { base: '#1f2226', left: '#e8e6dd', door: '#25282c', right: '#e8e6dd', head: '#2c2f33', brand: 'HYUNDAI WIA', mist: 1 },
   f500: { base: '#343a43', left: '#e9e5d8', edge: '#26459b', door: '#262a30', right: '#e9e5d8', head: '#e3dfd2', brand: 'HYUNDAI WIA', mist: 1, arm: 1, pend: '#e9e5d8' },
   kia: { base: '#6e6f6d', left: '#c3c0b4', door: '#5f6266', right: '#c3c0b4', head: '#bdbaae', brand: 'HYUNDAI-KIA', arm: 1, pend: '#c3c0b4', lamp: '#f08a00' },
-  litz: { base: '#4b6472', left: '#eceee9', door: '#dfe3e0', right: '#eceee9', edge: '#1f7a8c', head: '#d5dad8', brand: 'LITZ' },
 };
 
 function vmc(s) {
@@ -691,7 +690,7 @@ function granite(s) {
 }
 
 function manual(s) {
-  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, n = 2, L = w / n, g = mat('#7c8b86'), dk = mat('#39423f');
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, n = Math.max(1, Math.round(w / 3.8)), L = w / n, g = mat('#7c8b86'), dk = mat('#39423f');
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + L * (i + 0.5), z = -0.05;
     k.box(x - L * 0.32, 0, z, L * 0.2, 0.7, 0.62, dk, { r: 0.02 }); k.box(x + L * 0.32, 0, z, L * 0.14, 0.7, 0.55, dk, { r: 0.02 });

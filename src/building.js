@@ -93,7 +93,7 @@ export function buildBuilding(scene) {
 
   const slabs = {};
   for (const sl of STRUCT.slabs) slabs[sl.of] = plane(sl.r, 0.012, new THREE.MeshBasicMaterial({ map: slabTexture(sl), transparent: true }));
-  const { t, a } = textTexture('СОСЕДНИЙ ОТСЕК', { color: '#5b6470' });
+  const { t, a } = textTexture('ADJACENT BAY', { color: '#5b6470' });
   const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.1 * a, 1.1), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
   bay.rotation.set(-Math.PI / 2, 0, Math.PI / 2); bay.position.set(M(1767), 0.02, M(570)); scene.add(bay);
 
