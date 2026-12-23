@@ -121,9 +121,6 @@ function conveyor(k, s, H = 1.45) {
 
 const LATHE = {
   old: { base: INK, band: BLUE, left: CREAM, door: '#444b55', right: CREAM, brand: 'DOOSAN' },
-  lynx300: { base: DARK, band: BLUE, left: '#353a42', door: '#353a42', right: WHITE, brand: 'DOOSAN' },
-  feeler: { base: INK, band: INK, left: '#f3f3f0', door: '#8f979d', edge2: '#12a594', right: '#f3f3f0', brand: 'FEELER' },
-  mori: { base: '#4a5560', band: '#5c6f86', left: '#e6e4dc', door: '#c9ccce', right: '#e6e4dc', brand: 'MORI SEIKI' },
 };
 
 function lathe(s) {
@@ -138,7 +135,6 @@ function lathe(s) {
   k.box(xd, ht, uz - 0.02, w * b, uh - 0.05, ud - 0.04, mat(P.door), { r: 0.02 });
   k.box(xr, ht, uz, w * c - 0.012, uh - 0.05, ud, mat(P.right), { r: 0.035 });
   k.box(0, h - 0.06, uz - 0.03, w * 0.985, 0.06, ud * 0.94, mat(DARK), { r: 0.02 });
-  if (P.edge2) k.box(xd + w * b / 2 - 0.05, ht + 0.01, uz + 0.008, 0.09, uh - 0.08, ud + 0.02, mat(P.edge2));
 
   // Двери: створки, окна, ручки, направляющая
   const n = 1, dw = w * b;
@@ -169,6 +165,116 @@ function lathe(s) {
   k.text(s.name.replace(/-\d$/, ''), w * 0.2, (hb + ht) / 2, d * 0.46 + 0.006, Math.min(0.26, (ht - hb) * 0.8), { color: P.band === BLUE ? '#16202e' : '#dfe5ec' });
   if (s.conv) conveyor(k, s, 1.35);
   if (s.feeder) feeder(k, s);
+  return k.done();
+}
+
+// Профиль [z, y], вытянутый вдоль X от x0 до x1: так собраны наклонные кожухи
+function prof(k, x0, x1, pts, m) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(-z, y))), { depth: x1 - x0, bevelEnabled: false });
+  k.add(g.rotateY(Math.PI / 2), m, x0, 0, 0);
+}
+// Детали на наклонной грани между точками a и b профиля: x, u (0…1 вдоль грани), вынос наружу
+function onSlope(k, [za, ya], [zb, yb]) {
+  const L = Math.hypot(zb - za, yb - ya), t = Math.atan2(za - zb, yb - ya), ny = Math.sin(t), nz = Math.cos(t);
+  const at = (u, o) => [ya + (yb - ya) * u + ny * o, za + (zb - za) * u + nz * o];
+  return {
+    L,
+    box(x, u, o, w, h, d, m) { const [y, z] = at(u, o); k.box(x, y - h / 2, z, w, h, d, m, { rot: [-t, 0, 0] }); },
+    knob(x, u, o, r, h, m) { const [y, z] = at(u, o); k.cyl(x, y, z, r, h, m, { rot: [Math.PI / 2 - t, 0, 0], seg: 18 }); },
+    text(s, x, u, o, h, c) { const [y, z] = at(u, o); k.text(s, x, y, z, h, { ...c, rot: [-t, 0, 0] }); },
+  };
+}
+
+// Mori Seiki CL-203 по фото: дверь сдвинута влево, справа видна рабочая зона
+function mori(s) {
+  const k = new Kit(), w = s.w / 1000, h = s.h / 1000, F = s.d / 2000, E = w / 2;
+  const cr = mat('#e4e0d2'), nv = mat('#40527f'), gd = mat('#777a82'), dk = mat('#3a3e46'), ink = mat(INK), st = mat(STEEL, 'metal');
+  k.box(0, 0, -0.02, w * 0.94, 0.06, F * 1.9, ink); k.box(0, 0.06, -0.03, w - 0.02, 0.5, F * 2 - 0.06, nv, { r: 0.015 });
+  k.box(0, 0.55, -0.01, w, 0.26, F * 2 - 0.02, cr, { r: 0.02 });
+  const zf = F - 0.07, zt = F - 0.38, side = [[-F, 0.8], [zf, 0.8], [zf, 1.2], [zt, 1.66], [zt, h - 0.02], [-F, h - 0.02]];
+  prof(k, -E, -0.74, side, cr);
+  const xo = 0.6, col = [[-F, 0.8], [zf, 0.8], [zf, 1.0], [F - 0.2, h], [-F, h]];
+  prof(k, xo, E, col, cr);
+  // Рабочая зона, револьвер и патрон
+  k.box((xo - 0.74) / 2, 0.8, -F + 0.4, xo + 0.74, h - 0.84, 0.8, dk); prof(k, -0.74, xo, [[-0.1, 0.8], [zf - 0.03, 0.8], [zf - 0.03, 0.84], [-0.1, 1.05]], st);
+  k.cyl(0.42, 1.38, 0.1, 0.2, 0.14, mat('#59616b', 'metal'), { rot: [0, 0, Math.PI / 2], seg: 10 }); k.box(0.52, 1.1, 0.02, 0.14, 0.5, 0.3, ink);
+  for (let i = 0; i < 5; i++) k.box(0.4, 1.36 + 0.21 * Math.sin(i * 1.05 - 0.9), 0.1 + 0.21 * Math.cos(i * 1.05 - 0.9), 0.1, 0.06, 0.06, st);
+  k.cyl(-0.05, 1.25, 0.12, 0.13, 0.16, st, { rot: [0, 0, Math.PI / 2] });
+  // Верхний короб с табличкой
+  k.box((xo - E) / 2, 1.66, -0.19, xo + E, h - 1.66, F * 2 - 0.36, cr, { r: 0.02 }); const zh = F - 0.37 + 0.003;
+  k.box(-0.6, 1.76, zh, 0.62, 0.18, 0.012, mat('#34466f')); k.text('MORI SEIKI', -0.6, 1.876, zh + 0.008, 0.1, { color: '#f1f3f6', font: 'italic 800 84px Arial, sans-serif' }); k.text('CL-203', -0.6, 1.8, zh + 0.008, 0.075, { color: '#f1f3f6' });
+  k.box(-0.13, 1.74, zh, 0.15, 0.23, 0.01, mat('#f3f5f7', 'matte')); k.box(-0.13, 1.79, zh + 0.006, 0.018, 0.12, 0.006, ink);
+  // Дверь: низ вертикальный, верх с окном наклонён
+  const a = [F - 0.02, 1.22], b = [F - 0.34, 1.69]; prof(k, -0.76, 0.26, [[F - 0.07, 0.84], [F - 0.02, 0.84], a, b, [b[0] - 0.05, b[1] - 0.03], [F - 0.07, 1.2]], gd);
+  const S = onSlope(k, a, b); S.box(-0.14, 0.52, 0.004, 0.64, 0.33, 0.014, mat('#5c5f67')); S.box(-0.14, 0.52, 0.012, 0.54, 0.24, 0.01, mat('#9fb0b4', 'gloss')); S.box(-0.6, 0.5, 0.006, 0.26, 0.38, 0.006, mat('#f1f3ee', 'matte')); S.box(-0.6, 0.84, 0.01, 0.24, 0.05, 0.004, mat('#2f7d5b', 'matte'));
+  const z = F - 0.017; for (const [x, y, c, sw, sh] of [[-0.62, 0.9, '#dfe9e2', 0.15, 0.24], [-0.4, 1.0, '#23262b', 0.2, 0.11], [-0.4, 0.88, '#e8833a', 0.2, 0.1], [-0.16, 0.9, '#e8833a', 0.2, 0.09]]) k.box(x, y, z, sw, sh, 0.004, mat(c, 'matte'));
+  k.box(0.2, 0.98, F - 0.012, 0.03, 0.22, 0.024, ink, { r: 0.008 }); k.box((xo - 0.74) / 2, 0.81, F - 0.045, xo + 0.74, 0.03, 0.07, st);
+  // Пульт на правой стойке
+  const C = onSlope(k, [zf, 1.0], [F - 0.2, h]), px = (xo + E) / 2 - 0.01, key = mat('#aab1b9');
+  C.box(px, 0.5, 0.03, 0.36, 0.96, 0.06, dk); C.box(px - 0.02, 0.74, 0.062, 0.24, 0.22, 0.01, mat('#202a35', 'gloss')); C.box(px - 0.02, 0.92, 0.062, 0.24, 0.05, 0.008, mat('#5a606a'));
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) C.box(px - 0.12 + i * 0.036, 0.46 + j * 0.036, 0.062, 0.026, 0.024, 0.008, key);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) C.box(px - 0.02 + i * 0.045, 0.14 + j * 0.07, 0.062, 0.034, 0.034, 0.008, mat(j ? '#d9dde1' : '#8d949c'));
+  C.knob(px - 0.12, 0.3, 0.075, 0.026, 0.035, mat('#d11f1f')); C.knob(px + 0.09, 0.3, 0.07, 0.034, 0.025, ink); C.knob(px - 0.12, 0.16, 0.07, 0.018, 0.02, mat('#e0a100'));
+  // Цоколь: дверца гидравлики, маслёнка, табличка
+  const zb = F - 0.057; k.box(-0.55, 0.1, zb, 0.62, 0.42, 0.012, mat('#495c8b')); k.box(-0.6, 0.38, zb + 0.008, 0.16, 0.05, 0.008, ink); k.box(-0.62, 0.2, zb + 0.012, 0.05, 0.14, 0.02, ink); k.box(-0.42, 0.26, zb + 0.008, 0.2, 0.09, 0.006, mat('#c9ccc6', 'matte')); k.box(-0.9, 0.36, zb + 0.004, 0.14, 0.13, 0.006, mat('#eef0f2', 'matte'));
+  k.box(0.08, 0.2, zb, 0.32, 0.3, 0.014, ink); k.box(0.08, 0.22, zb + 0.01, 0.24, 0.15, 0.014, mat('#ddd8bf')); k.box(0.62, 0.12, zb, 0.6, 0.34, 0.01, mat('#495c8b'));
+  for (const x of [-0.5, 0.5]) k.box(x, 0.9, -F + 0.004, 0.84, h - 1.1, 0.008, mat('#d6d2c4'));
+  return k.done();
+}
+
+// Lynx 300 по фото: графитовый кожух, широкая голубая полоса, вынесенный пульт
+function lynx300(s) {
+  const k = new Kit(), w = s.w / 1000, h = s.h / 1000, F = s.d / 2000, E = w / 2;
+  const ch = mat('#34383f'), dr = mat('#2d3137'), bl = mat(BLUE), lg = mat('#d5d7d6'), ink = mat(INK), bk = mat('#1d2025'), st = mat(STEEL, 'metal');
+  k.box(0, 0, -0.03, w * 0.98, 0.3, F * 2 - 0.1, bk, { r: 0.015 });
+  prof(k, -E, E, [[-F, 0.3], [F - 0.03, 0.3], [F - 0.03, 0.56], [F - 0.1, 0.72], [-F, 0.72]], bl);
+  const a = [F - 0.12, 0.72], b = [F - 0.42, h - 0.06], P = [[-F, 0.72], a, b, [b[0] - 0.04, h], [-F, h]], xd = 0.36, xl = -0.86;
+  prof(k, -E, xl - 0.006, P, ch); prof(k, xl, xd, P.map(([z, y], i) => (i === 1 || i === 2 ? [z - 0.02, y] : [z, y])), ch); prof(k, xd + 0.006, E, P, lg);
+  const S = onSlope(k, a, b), cx = (xl + xd) / 2 - 0.02;
+  S.box(cx, 0.49, 0.015, xd - xl - 0.06, S.L * 0.92, 0.05, dr); S.box(cx - 0.02, 0.52, 0.042, 0.74, 0.54, 0.012, bk); S.box(cx - 0.02, 0.52, 0.05, 0.64, 0.45, 0.008, mat('#6f93ab', 'gloss'));
+  S.box(cx + 0.5, 0.5, 0.06, 0.035, 0.36, 0.045, st); S.text('DOOSAN', cx - 0.02, 0.89, 0.044, 0.09, { color: '#eef2f6' });
+  S.box(-1.2, 0.86, 0.004, 0.52, 0.012, 0.008, bk); S.box(-1.2, 0.3, 0.004, 0.52, 0.012, 0.008, bk); S.text('LYNX 300', -1.19, 0.72, 0.006, 0.12, { color: '#eef2f6' });
+  k.box(cx, 0.71, F - 0.1, xd - xl, 0.03, 0.08, st);
+  // Полка и тёмная ниша под светлой панелью справа
+  k.box((xd + E) / 2, 0.76, F - 0.13, E - xd - 0.03, 0.15, 0.1, bk); k.box((xd + E) / 2, 0.91, F - 0.12, E - xd - 0.02, 0.05, 0.2, mat('#e2dfd2'), { r: 0.01 });
+  S.box(1.15, 0.6, 0.004, 0.56, 0.5, 0.008, mat('#c8cbca'));
+  // Пульт: глубокий тёмный шкаф перед светлой панелью
+  const px = 0.62, pz = F - 0.2; k.box(px, 0.84, pz, 0.44, h - 0.9, 0.36, dr, { r: 0.02 }); screenPanel(k, px, 0.98, F - 0.05, 0.4, 0.64, '#3b4048'); k.box(px, 0.86, F - 0.04, 0.24, 0.1, 0.05, mat('#5a5148'), { r: 0.01 });
+  k.box(-0.3, 0.36, F - 0.028, 0.72, 0.2, 0.008, mat('#87a3d3')); k.box(1.0, 0.36, F - 0.028, 0.6, 0.2, 0.008, mat('#87a3d3'));
+  for (let i = 0; i < 3; i++) k.box(-1 + i, 0.84, -F + 0.004, 0.86, h - 1.0, 0.008, mat('#43484f'));
+  beacon(k, E - 0.25, h - 0.01, -0.1); conveyor(k, s, 1.3);
+  return k.done();
+}
+
+// FEELER FTC-30 по фото: бирюзовая дверь, светло-серые панели, тёмно-синий низ
+function feeler(s) {
+  const k = new Kit(), w = s.w / 1000, h = s.h / 1000, F = s.d / 2000, E = w / 2, H = h - 0.2;
+  const lg = mat('#cdd0c8'), pg = mat('#d6d9d6'), tl = mat('#22b3bf'), nv = mat('#34586f'), bk = mat('#24272c'), ink = mat(INK), st = mat(STEEL, 'metal');
+  k.box(0, 0, -0.02, w * 0.97, 0.06, F * 1.9, ink); k.box(0, 0.05, -0.02, w - 0.02, 0.55, F * 2 - 0.04, nv, { r: 0.015 });
+  const body = (o) => [[-F, 0.6], [F - 0.05 - o, 0.6], [F - 0.05 - o, 1.12], [F - 0.27 - o, H], [-F, H]], x1 = -0.16, x2 = 0.76;
+  prof(k, -E, -0.92, body(0.05), lg); prof(k, -0.91, x1, body(0.02), mat('#bfc2ba')); prof(k, x1, x2, body(0.05), nv); prof(k, x2 + 0.006, E, body(0), pg);
+  for (const x of [-0.91, x1]) k.box(x, 0.62, F - 0.066, 0.016, 0.48, 0.02, mat('#8f938d'));
+  k.box(-0.53, 0.68, F - 0.068, 0.56, 0.24, 0.008, lg); k.box(-1.23, 0.7, F - 0.098, 0.46, 0.36, 0.008, pg);
+  // Дверь с решётчатым окном и логотипом
+  const a = [F - 0.02, 1.13], b = [F - 0.24, H + 0.01]; prof(k, x1 + 0.02, x2 - 0.02, [[F - 0.09, 0.62], [F - 0.02, 0.62], a, b, [b[0] - 0.08, b[1]], [F - 0.09, 1.12]], tl);
+  const S = onSlope(k, a, b), wx = 0.25, wh = 0.44; S.box(wx, 0.5, 0.008, 0.56, 0.5, 0.03, bk); S.box(wx, 0.5, 0.022, 0.46, wh - 0.04, 0.008, mat('#8ea7a6', 'gloss'));
+  for (const q of [-0.5, 0.5]) { S.box(wx + q * 0.155, 0.5, 0.028, 0.022, wh, 0.012, bk); S.box(wx, 0.5 + (q * 0.135) / S.L, 0.028, 0.5, 0.022, 0.012, bk); }
+  S.box(0.64, 0.62, 0.004, 0.13, 0.2, 0.006, mat('#f1f3f3', 'matte')); S.box(0.64, 0.26, 0.004, 0.11, 0.17, 0.006, mat('#c99a3c', 'matte'));
+  const z = F - 0.017; k.box(0.22, 0.86, z, 0.6, 0.17, 0.008, mat('#1c5f86')); k.box(0.02, 0.86, z + 0.001, 0.2, 0.17, 0.008, mat('#eef1f2')); k.text('F', 0.02, 0.945, z + 0.007, 0.16, { color: '#17324a', font: 'italic 900 104px Arial, sans-serif' }); k.text('FEELER', 0.32, 0.945, z + 0.007, 0.13, { color: '#f4f7f8', font: '900 84px Georgia, serif', pad: 4 });
+  k.box(0.64, 0.98, F - 0.014, 0.16, 0.025, 0.026, st, { r: 0.008 });
+  // Пульт FANUC
+  const C = onSlope(k, [F - 0.05, 1.12], [F - 0.27, H]), px = (x2 + E) / 2, sm = (x, u, c, r = 0.016) => C.knob(x, u, 0.03, r, 0.03, mat(c));
+  C.box(px, 0.52, 0.008, 0.66, 0.5, 0.024, mat('#4a4744')); C.box(px - 0.15, 0.72, 0.022, 0.3, 0.2, 0.01, bk); C.box(px - 0.16, 0.72, 0.028, 0.21, 0.15, 0.006, mat('#4b5a4c', 'gloss')); C.box(px + 0.17, 0.72, 0.022, 0.24, 0.2, 0.01, mat('#d9dee2'));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) C.box(px + 0.075 + i * 0.037, 0.61 + j * 0.075, 0.029, 0.028, 0.03, 0.006, mat(i > 3 ? '#7b858e' : '#2f86c9'));
+  sm(px - 0.27, 0.38, '#d11f1f', 0.026); for (let i = 0; i < 5; i++) sm(px - 0.16 + i * 0.09, 0.4, i % 2 ? '#d7dbde' : '#22262b', 0.022); for (let i = 0; i < 7; i++) C.box(px - 0.12 + i * 0.05, 0.2, 0.024, 0.036, 0.035, 0.01, mat(i % 3 ? '#e0b45a' : '#efe9d8')); sm(px - 0.27, 0.2, '#2f9e55');
+  k.text('FTC', px - 0.02, 1.0, F - 0.044, 0.11, { color: '#1b1f24' }); k.text('30', px + 0.2, 1.01, F - 0.044, 0.15, { color: '#1b1f24' }); k.box(px + 0.18, 0.8, F - 0.046, 0.22, 0.12, 0.006, mat('#2b2f34', 'matte'));
+  k.box(px - 0.29, 0.82, F - 0.03, 0.11, 0.22, 0.05, bk, { r: 0.015 }); k.cyl(px - 0.29, 0.9, F - 0.004, 0.036, 0.008, st, { rot: [Math.PI / 2, 0, 0], seg: 20 });
+  k.cyl(px + 0.24, H, F - 0.42, 0.06, 0.03, ink); k.cyl(px + 0.24, H + 0.03, F - 0.42, 0.052, 0.13, mat('#f08a00', 'glow'));
+  // Чёрный шкаф сверху сзади, до полной высоты станка
+  k.box(0.2, H, -F + 0.36, 1.3, h - H, 0.68, bk, { r: 0.015 }); k.box(0.2, H + 0.03, -F + 0.705, 0.18, 0.13, 0.006, mat('#e9ecee', 'matte'));
+  k.box(0.2, 0.14, F - 0.037, 0.8, 0.3, 0.01, mat('#3e647c')); k.box(0.2, 0.34, F - 0.028, 0.14, 0.02, 0.02, st); k.box(1.1, 0.16, F - 0.037, 0.16, 0.09, 0.01, ink);
+  for (let i = 0; i < 3; i++) k.box(-1.02 + i * 1.02, 0.7, -F + 0.004, 0.9, H - 0.85, 0.008, pg);
+  conveyor(k, s, 1.25);
   return k.done();
 }
 
@@ -606,7 +712,7 @@ function manual(s) {
 }
 
 const BUILD = {
-  lathe, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
+  lathe, mori, lynx300, feeler, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
   hwacheon: () => decode(MESH.hwacheon, cad('paint')),
 };
 
