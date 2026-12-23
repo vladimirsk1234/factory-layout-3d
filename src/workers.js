@@ -145,8 +145,8 @@ export function buildWorkers(scene, staticObs = []) {
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(wIn * IN, 2.15, 0.05), matD); leaf.position.set((wIn * IN) / 2, 1.075, 0);
     pivot.add(leaf); group.add(pivot); return pivot;
   }
-  const lunchDoor = makeSwingDoor(1744.6, 650, 34, woodDoor);
-  const wrDoor = makeSwingDoor(1459, 675, 36, doorMat);
+  const lunchDoor = makeSwingDoor(1753, 815, 36, woodDoor);
+  const wrDoor = makeSwingDoor(1500, 715, 36, doorMat);
 
   // 3) Стационарные сценки в помещениях (7 человек)
   const sit = (p) => {
@@ -162,8 +162,8 @@ export function buildWorkers(scene, staticObs = []) {
   const mug1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 10), M('#dc2626')); mug1.position.set(0, -0.26, 0.06); diner1.rArm.elbow.add(mug1);
   const diner2 = makePerson(22, false); sit(diner2);
 
-  // 3c. Shop W/R: рабочий сидит на белом унитазе
-  const wrPerson = makePerson(23, false); wrPerson.root.position.set(1525 * IN, -0.38, 613 * IN); wrPerson.root.rotation.y = 0; sit(wrPerson);
+  // 3c. Shop W/R: рабочий сидит на белом унитазе (СЗ угол 1505, 610)
+  const wrPerson = makePerson(23, false); wrPerson.root.position.set(1505 * IN, -0.38, 611 * IN); wrPerson.root.rotation.y = 0; sit(wrPerson);
   wrPerson.lArm.sh.rotation.x = -0.65; wrPerson.lArm.elbow.rotation.x = -0.8;
   wrPerson.rArm.sh.rotation.x = -0.65; wrPerson.rArm.elbow.rotation.x = -0.8;
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.018), M('#1e293b'));
@@ -180,7 +180,7 @@ export function buildWorkers(scene, staticObs = []) {
   // Сидячие рабочие, привязанные к своей редактируемой мебели (двигаются и поворачиваются вместе с ней!)
   const seatedAnchors = [
     { p: rec, id: 'rec_desk', lx: -0.15, lz: -0.23, lr: Math.PI / 2, y: -0.34 },
-    { p: mgr, id: 'off_desk2', lx: -0.56, lz: 0, lr: Math.PI / 2, y: -0.34 },
+    { p: mgr, id: 'off_desk4', lx: -0.56, lz: 0, lr: Math.PI / 2, y: -0.34 },
     { p: diner1, id: 'lunch_table', lx: -0.5, lz: -0.76, lr: 0, y: -0.34 },
     { p: diner2, id: 'lunch_table', lx: 0.5, lz: 0.76, lr: Math.PI, y: -0.34 },
   ];
@@ -223,8 +223,8 @@ export function buildWorkers(scene, staticObs = []) {
     { p: carrier, waypoints: [[28.4, 2.0], [28.4, 6.2], [32.0, 6.2]], speed: 0.85, ph: 0, segs: [], total: 0 },
     // Мойщик пола (главный восточный проход)
     { p: mopper, waypoints: [[31.8, 10.5], [31.8, 19.2]], speed: 0.55, ph: 1.2, segs: [], total: 0 },
-    // Открыватель двери у Lunch Room (коридор ↔ Lunch Room)
-    { p: doorWalker, waypoints: [[45.3, 14.5], [45.3, 17.0], [43.2, 17.0]], speed: 0.75, ph: 0.4, segs: [], total: 0 },
+    // Открыватель двери у Lunch Room (южный коридор 1753..1813 ↔ Lunch Room y = 833)
+    { p: doorWalker, waypoints: [[45.3, 15.8], [45.3, 21.1], [43.5, 21.1]], speed: 0.75, ph: 0.4, segs: [], total: 0 },
     // Рабочий с тележкой (северный проход от пил к CMM)
     { p: cartPusher, waypoints: [[23.0, 6.8], [34.5, 6.8]], speed: 0.85, ph: 2.0, segs: [], total: 0 },
     // Патрульный рабочий (левый пролёт: огибает станки по A*)
@@ -337,7 +337,7 @@ export function buildWorkers(scene, staticObs = []) {
       w.p.root.position.y = Math.abs(Math.sin(ph)) * 0.025;
     }
 
-    const distLunch = Math.hypot(doorWalker.root.position.x - 1744.6 * IN, doorWalker.root.position.z - 668 * IN);
+    const distLunch = Math.hypot(doorWalker.root.position.x - 1753 * IN, doorWalker.root.position.z - 833 * IN);
     lunchDoor.rotation.y = distLunch < 1.6 ? -Math.PI * 0.45 * (1 - distLunch / 1.6) : 0;
     wrDoor.rotation.y = -Math.max(0, Math.sin(tSec * 0.45)) * 0.35;
 

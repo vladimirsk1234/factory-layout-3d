@@ -6,7 +6,7 @@ import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 import { buildWorkers } from './workers.js';
 
-const KEY = 'fmw-layout-v5', SAVED = 'fmw-layout-saved-v5', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v6', SAVED = 'fmw-layout-saved-v6', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
@@ -20,11 +20,17 @@ function clean(raw, skip) {
       if (skip?.has(it.id)) continue;
       const s = raw[it.id];
       if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
-      st[it.id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+      const entry = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+      if (it.off && Number.isFinite(s.w) && s.w >= 200) entry.w = s.w;
+      if (it.off && Number.isFinite(s.d) && s.d >= 200) entry.d = s.d;
+      st[it.id] = entry;
     }
     for (const [id, s] of Object.entries(raw)) {
       if (byId[id] || !s || !s.cloneOf || !byId[s.cloneOf]?.dup || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
-      st[id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, cloneOf: s.cloneOf, name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : `${byId[s.cloneOf].name} copy` };
+      const entry = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, cloneOf: s.cloneOf, name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : `${byId[s.cloneOf].name} copy` };
+      if (Number.isFinite(s.w) && s.w >= 200) entry.w = s.w;
+      if (Number.isFinite(s.d) && s.d >= 200) entry.d = s.d;
+      st[id] = entry;
     }
   }
   return st;
@@ -108,8 +114,10 @@ const fillMat = { sel: new THREE.MeshBasicMaterial({ color: '#1d6fe0', transpare
 function build(it) {
   const old = nodes[it.id];
   if (old) { scene.remove(old.g); old.g.traverse((o) => o.geometry?.dispose()); }
-  const spec = specOf(it, state[it.id].v), rects = footprint(spec), g = new THREE.Group();
-  g.add(buildModel(spec));
+  const st = state[it.id], base = specOf(it, st.v), sx = st.w ? st.w / base.w : 1, sz = st.d ? st.d / base.d : 1;
+  const spec = { ...base, w: Math.round(base.w * sx), d: Math.round(base.d * sz) };
+  const rects = footprint(base).map(([a, b, c, d]) => [a * sx, b * sz, c * sx, d * sz]), g = new THREE.Group();
+  const mdl = buildModel(base); mdl.scale.set(sx, 1, sz); g.add(mdl);
   const marks = new THREE.Group(), fills = [], rings = [];
   for (const [a, b, c, d] of rects) {
     const q = 0.05, pg = new THREE.PlaneGeometry(c - a + 2 * q, d - b + 2 * q); pg.rotateX(-Math.PI / 2);
@@ -118,11 +126,12 @@ function build(it) {
     r.computeLineDistances(); rings.push(r); marks.add(f, r);
   }
   g.add(marks); g.traverse((o) => { o.userData.id = it.id; }); scene.add(g);
-  nodes[it.id] = { it, spec, rects, g, fills, rings, variant: state[it.id].v, polys: [] };
+  nodes[it.id] = { it, spec, rects, g, fills, rings, variant: st.v, sw: st.w, sd: st.d, polys: [] };
 }
 function sync(id, skipNav = false) {
   if (!state[id]) return;
-  if (nodes[id]?.variant !== state[id].v || !nodes[id]) build(itemOf(id));
+  const st = state[id];
+  if (!nodes[id] || nodes[id].variant !== st.v || nodes[id].sw !== st.w || nodes[id].sd !== st.d) build(itemOf(id));
   const n = nodes[id], s = state[id];
   n.g.position.set(s.x, 0, s.z); n.g.rotation.y = THREE.MathUtils.degToRad(s.r); n.g.visible = !s.hide;
   const sl = bld.slabs[id];
@@ -375,6 +384,7 @@ function infoUI() {
   ${editing && !lk ? `<div class="rot-box"><div class="rot"><button data-r="90" aria-label="Rotate 90° left">↺ 90° Left</button><button data-r="180" aria-label="Rotate 180°">↻ 180°</button><button data-r="-90" aria-label="Rotate 90° right">↻ 90° Right</button></div><div class="rot-fine"><button data-r="15" aria-label="Rotate 15° left">↺ 15°</button><button data-r="-15" aria-label="Rotate 15° right">↻ 15°</button></div>${i.dup ? '<button data-a="dup" class="dup-btn">Duplicate</button>' : ''}</div>` : ''}
   <span class="tag" style="background:${e.c}" title="${e.d}">size: ${e.t}</span>${i.plan ? '<span class="tag" style="background:#dc2626">space cleared, machine not delivered yet</span>' : ''}
   <div class="dims"><div><small>Length</small><b>${L(s.w)}</b></div><div><small>Depth</small><b>${L(s.d)}</b></div><div><small>Height</small><b>${L(s.h)}</b></div></div>
+  ${editing && i.off ? `<h4>Resize (mm)</h4><div class="ctl"><label>Length, mm<input data-sz="w" type="number" step="50" min="200" max="6000" value="${s.w}"></label><label>Depth, mm<input data-sz="d" type="number" step="50" min="200" max="6000" value="${s.d}"></label></div>` : ''}
   ${s.conv ? `<p>The conveyor adds ${L(s.conv.len)} to the length.</p>` : ''}${i.ls ? `<p>Outline on the drawing: ${L(i.ls[0])} × ${L(i.ls[1])}.</p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}
   ${i.variants ? `<h4>Model variant</h4><select data-v${dis}>${i.variants.map((v) => `<option value="${v.k}"${v.k === st.v ? ' selected' : ''}>${esc(v.t)}</option>`).join('')}</select>` : ''}
   ${lk ? '' : `<h4>Position and rotation</h4><div class="ctl"><label>from left edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="x" type="number"${dis} value="${inUnit(x)}"></label><label>from top edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="z" type="number"${dis} value="${inUnit(z)}"></label><label>angle, °<br><input data-p="r" type="number" step="5"${dis} value="${+st.r.toFixed(1)}"></label></div>
@@ -411,6 +421,7 @@ document.addEventListener('click', (e) => {
 });
 $('#info').addEventListener('change', (e) => {
   const t = e.target; if (!editing) return; if (t.matches('[data-v]')) { const b = snap(); state[sel].v = t.value; sync(sel); commit(b); return; }
+  if (t.dataset.sz) { const v = Math.round(parseFloat(t.value)); if (Number.isFinite(v)) edit(sel, (s) => { s[t.dataset.sz] = Math.max(200, Math.min(6000, v)); }); infoUI(); return; }
   const k = t.dataset.p, v = parseFloat(t.value); if (!k || !Number.isFinite(v)) { infoUI(); return; }
   edit(sel, (s) => { if (k === 'r') turn(sel, s, v); else { const c = cornerOf(sel)[k === 'x' ? 0 : 1]; s[k] = Math.max(0, Math.min((k === 'x' ? STRUCT.w : STRUCT.h) * IN, s[k] + (pref.unit === 'in' ? v * IN : v / 1000) - c)); } }); infoLive();
 });
