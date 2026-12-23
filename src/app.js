@@ -4,6 +4,7 @@ import { DIRS, IN, bounds, fmtLen, nearest, overlaps, rectPoly, rotateAroundCent
 import { CONF, ITEMS, STRUCT, byId, defaultState, footprint, specOf } from './data.js';
 import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
+import { buildWorkers } from './workers.js';
 
 const KEY = 'fmw-layout-v4', SAVED = 'fmw-layout-saved-v4', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
@@ -33,7 +34,7 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 let state = clean(read(KEY));
 const itemOf = (id) => byId[id] || (state[id]?.cloneOf && byId[state[id].cloneOf] ? { ...byId[state[id].cloneOf], id, name: state[id].name } : null);
 const allItems = () => [...ITEMS, ...Object.keys(state).filter((id) => !byId[id]).map(itemOf).filter(Boolean)];
-const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), over: true, ...read(PREF) };
+const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), over: true, workers: true, ...read(PREF) };
 let mode = 'orbit', editing = false, sel = null, undo = [], redo = [];
 const snap = () => JSON.stringify(state);
 function commit(before) {
@@ -58,7 +59,7 @@ sun.shadow.mapSize.setScalar(2048); sun.shadow.bias = -0.001; sun.shadow.normalB
 Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 26, bottom: -26, near: 20, far: 100 });
 const fill = new THREE.DirectionalLight('#d6e6ff', 0.35); fill.position.set(C.x - 120 * K, 260 * K, C.z - 160 * K); fill.target.position.copy(C);
 scene.add(sun, sun.target, fill, fill.target);
-const bld = buildBuilding(scene);
+const bld = buildBuilding(scene), workers = buildWorkers(scene);
 const persp = new THREE.PerspectiveCamera(46, 1, 0.25, 500), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 let cam = persp;
 const orbit = new OrbitControls(persp, renderer.domElement), flat = new OrbitControls(ortho, renderer.domElement);
@@ -396,7 +397,7 @@ $$('#pad button').forEach((b) => { b.onpointerdown = (e) => { b.setPointerCaptur
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('resize', () => { resize(); ui(); });
 
 // ---------- Цикл: кадр рисуется только при изменениях ----------
-let last = 0, laidAt = 0, slow = 0, frames = 0;
+let last = 0, laidAt = 0, slow = 0, frames = 0, animAt = 0;
 renderer.setAnimationLoop((t) => {
   const raw = t - last, dt = Math.min(0.05, raw / 1000); last = t;
   if (mode === 'walk') {
@@ -406,10 +407,13 @@ renderer.setAnimationLoop((t) => {
     persp.position.set(walk.x, 1.63, walk.z); persp.lookAt(walk.x + Math.sin(walk.yaw) * Math.cos(walk.pitch), 1.63 + Math.sin(walk.pitch), walk.z - Math.cos(walk.yaw) * Math.cos(walk.pitch));
   }
   const now = performance.now(), moving = now - movedAt < 160;
+  const showW = pref.workers && mode !== 'plan';
+  workers.group.visible = showW;
+  if (showW && (dirty || now - animAt >= 40)) { workers.update(t / 1000, state); animAt = now; dirty = true; }
   if (movedAt && (!moving || (mode === 'walk' && now - laidAt > 300))) { if (!moving) movedAt = 0; dirty = stale = true; }
   if (!dirty) { slow = frames = 0; return; } dirty = false;
   bld.cutaway(cam.position, mode); bld.over.visible = pref.over && (mode === 'walk' || (mode === 'orbit' && cam.position.distanceTo(orbit.target) > 22)); measure(); draw();
-  if (stale) { stale = false; laidAt = now; labels(); } else shown.forEach(place);
+  if (stale) { stale = false; laidAt = now; labels(); } else if (moving) shown.forEach(place);
   // Если видеокарта не успевает, один-два раза снижаем чёткость вместо рывков
   if (moving) { slow += raw; if (++frames === 24) { if (slow / 24 > 30 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.75); resize(); } slow = frames = 0; } }
 });

@@ -76,29 +76,222 @@ export function buildBuilding(scene) {
   };
   const map = floorTexture(), fm = new THREE.MeshLambertMaterial({ map, color: '#9aa3ad' }), fp = new THREE.MeshBasicMaterial({ map });
   const floors = [plane([660, 0, 1591, 1140], 0, fm), plane([0, 540, 660, 1140], 0, fm)];
-  plane([1591, 0, 1955.8, 1140], 0, new THREE.MeshLambertMaterial({ color: '#a9b1bb' }));
+  plane([1591, 0, 1955.8, 1140], 0, new THREE.MeshLambertMaterial({ color: '#e6e8ec' }));
   const base = (r) => { const o = new THREE.Mesh(new THREE.BoxGeometry(M(r[2] - r[0]) + 0.6, 0.3, M(r[3] - r[1]) + 0.6), mat('#aab4c0', 'matte')); o.position.set(M(r[0] + r[2]) / 2, -0.18, M(r[1] + r[3]) / 2); o.receiveShadow = true; fixed.add(o); };
   base([660, 0, 1955.8, 1140]); base([0, 540, 660, 1140]);
 
   const white = mat('#f2f2f0', 'matte'), cap = mat('#4d5259', 'matte'), red = mat('#c01f2b', 'matte'), black = mat('#17191c', 'matte');
   const box = (g, x, y, z, w, h, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); o.receiveShadow = true; g.add(o); return o; };
+  const label = (txt, x, z, hgt, color = '#475569', rot = 0) => {
+    const { t, a } = textTexture(txt, { color, font: '800 72px Arial, sans-serif' });
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(hgt * a, hgt), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+    p.rotation.set(-Math.PI / 2, 0, rot); p.position.set(M(x), 0.025, M(z)); scene.add(p);
+  };
+  // Дуга открывания двери на полу (в дюймах: петля hx,hz, радиус R, углы a0..a1)
+  const arcPts = [];
+  const doorArc = (hx, hz, R, a0, a1) => {
+    const x0 = M(hx), z0 = M(hz), r = M(R), seg = 14;
+    arcPts.push(new THREE.Vector3(x0, 0.02, z0), new THREE.Vector3(x0 + Math.cos(a0) * r, 0.02, z0 + Math.sin(a0) * r));
+    for (let i = 0; i < seg; i++) {
+      const t1 = a0 + ((a1 - a0) * i) / seg, t2 = a0 + ((a1 - a0) * (i + 1)) / seg;
+      arcPts.push(new THREE.Vector3(x0 + Math.cos(t1) * r, 0.02, z0 + Math.sin(t1) * r), new THREE.Vector3(x0 + Math.cos(t2) * r, 0.02, z0 + Math.sin(t2) * r));
+    }
+  };
+
   for (const [x0, y0, x1, y1, nx, nz] of STRUCT.walls) {
     const w = M(x1 - x0), d = M(y1 - y0), x = M(x0) + w / 2, z = M(y0) + d / 2, full = new THREE.Group(), low = new THREE.Group();
     box(full, x, 0, z, w, WALL_H, d, white); box(full, x, WALL_H, z, w + 0.02, 0.1, d + 0.02, cap);
-    const sx = nx ? 0.012 : w - 0.02, sz = nz ? 0.012 : d - 0.02, px = x + nx * (w / 2 + 0.006), pz = z + nz * (d / 2 + 0.006);
-    box(full, px, 1.5, pz, sx, 0.13, sz, red); box(full, px, 1.42, pz, sx, 0.08, sz, black);
+    // Красная полоса только внутри цеха (x <= 1591)
+    if (x0 < 1591) {
+      const sx = nx ? 0.012 : w - 0.02, sz = nz ? 0.012 : d - 0.02, px = x + nx * (w / 2 + 0.006), pz = z + nz * (d / 2 + 0.006);
+      box(full, px, 1.5, pz, sx, 0.13, sz, red); box(full, px, 1.42, pz, sx, 0.08, sz, black);
+    }
     box(low, x, 0, z, w, 0.35, d, white); box(low, x, 0.35, z, w + 0.02, 0.05, d + 0.02, cap);
     walls.push({ full, low, x, z, nx, nz, hw: w / 2, hd: d / 2 });
   }
-  for (const rm of STRUCT.rooms) {
-    const [x0, y0, x1, y1] = rm.r, w = M(x1 - x0), d = M(y1 - y0), g = fixed;
-    box(g, M(x0) + w / 2, 0, M(y0) + d / 2, w, rm.h, d, mat('#dfe2e4', 'matte')); box(g, M(x0) + w / 2, rm.h, M(y0) + d / 2, w + 0.04, 0.08, d + 0.04, cap);
-    if (rm.name) {
-      const { t, a } = textTexture(rm.name, { color: '#e5e7eb' }), hgt = Math.min(0.7, (w * 0.9) / a);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(hgt * a, hgt), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-      p.rotation.x = -Math.PI / 2; p.position.set(M(x0) + w / 2, rm.h + 0.09, M(y0) + d / 2); scene.add(p);
-    }
+
+  // Стальные колонны / пилястры по осям здания (55' Shop Addition + 77'-7" Existing Shop)
+  const colMat = mat('#475569', 'matte');
+  for (const [cx, cy] of [[18, 558], [18, 840], [18, 1122], [360, 558], [360, 1122], [660, 558], [660, 1122], [678, 18], [678, 280], [975, 18], [975, 1122], [1280, 18], [1280, 1122], [1573, 18], [1573, 300]]) {
+    box(fixed, M(cx), 0, M(cy), 0.24, WALL_H - 0.1, 0.24, colMat);
   }
+  // Пунктирная линия бывшей наружной стены между Shop Addition и Existing Shop (x = 660″)
+  for (let y = 570; y < 1110; y += 36) box(fixed, M(660), 0.004, M(y), 0.05, 0.006, M(20), mat('#94a3b8', 'matte'));
+
+  // Подъёмные секционные ворота (OHD) и калитки цеха
+  const ohdPanel = mat('#e2e8f0', 'matte'), ohdTrim = mat('#475569', 'matte'), ohdGlass = mat('#93c5fd', 'matte'), ohdWarn = mat('#eab308', 'matte');
+  // 1) 10' × 14' OHD на северной стене Shop Addition (x = 85..205, y = 540.1..552.2)
+  {
+    const x0 = 85, x1 = 205, cx = M((x0 + x1) / 2), w = M(x1 - x0), h = M(168), zIn = M(552.2);
+    box(walls[6].full, cx, 0, zIn + 0.03, w, h, 0.08, ohdPanel);
+    for (let i = 1; i < 6; i++) box(walls[6].full, cx, (h * i) / 6, zIn + 0.075, w - 0.06, 0.025, 0.02, ohdTrim);
+    for (const q of [-1, 1]) box(walls[6].full, cx + q * (w / 2 + 0.06), 0, zIn + 0.06, 0.12, h + 0.12, 0.12, ohdTrim);
+    box(walls[6].full, cx, h, zIn + 0.06, w + 0.24, 0.12, 0.14, ohdTrim);
+    for (let i = -1.5; i <= 1.5; i += 1) box(walls[6].full, cx + i * 0.65, h * 0.58, zIn + 0.08, 0.5, 0.28, 0.015, ohdGlass);
+    box(fixed, cx, 0.004, zIn + 0.22, w, 0.008, 0.36, ohdWarn);
+    label("10'×14' OHD", (x0 + x1) / 2, 574, 0.42, '#334155');
+    // Соседняя калитка (Man Door, x = 248..284)
+    box(walls[6].full, M(266), 0, zIn + 0.03, M(36), 2.15, 0.06, mat('#64748b', 'matte'));
+    doorArc(248, 552.2, 36, 0, Math.PI / 2);
+  }
+  // 2) 14' × 14' OHD на западной стене Existing Shop (x = 660..671.8, y = 325..493)
+  {
+    const y0 = 325, y1 = 493, cz = M((y0 + y1) / 2), d = M(y1 - y0), h = M(168), xIn = M(671.8);
+    box(walls[7].full, xIn + 0.03, 0, cz, 0.08, h, d, ohdPanel);
+    for (let i = 1; i < 6; i++) box(walls[7].full, xIn + 0.075, (h * i) / 6, cz, 0.02, 0.025, d - 0.06, ohdTrim);
+    for (const q of [-1, 1]) box(walls[7].full, xIn + 0.06, 0, cz + q * (d / 2 + 0.06), 0.12, h + 0.12, 0.12, ohdTrim);
+    box(walls[7].full, xIn + 0.06, h, cz, 0.14, 0.12, d + 0.24, ohdTrim);
+    for (let i = -2; i <= 2; i += 1) box(walls[7].full, xIn + 0.08, h * 0.58, cz + i * 0.72, 0.015, 0.28, 0.5, ohdGlass);
+    box(fixed, xIn + 0.22, 0.004, cz, 0.36, 0.008, d, ohdWarn);
+    label("14'×14' OHD", 696, (y0 + y1) / 2, 0.42, '#334155', Math.PI / 2);
+  }
+
+  // Внутренние перегородки офиса и выступающих помещений (h = 2.4 м — читаемо сверху в 3D и на плане)
+  const pWall = mat('#e8eaed', 'matte'), pCap = mat('#64748b', 'matte'), furn = mat('#cbd5e1', 'matte'), desk = mat('#c7a47c', 'matte'), fixt = mat('#f8fafc', 'matte'), stairM = mat('#cbd5e1', 'matte');
+  const part = (x0, y0, x1, y1, h = 2.4) => {
+    const w = M(x1 - x0), d = M(y1 - y0), x = M(x0 + x1) / 2, z = M(y0 + y1) / 2;
+    box(fixed, x, 0, z, w, h, d, pWall); box(fixed, x, h, z, w + 0.01, 0.05, d + 0.01, pCap);
+  };
+  const stairs = (x0, y0, x1, y1, dir) => {
+    const n = 10, horiz = dir === 'x';
+    for (let i = 0; i < n; i++) {
+      const f = i / n, sh = 0.2 + f * 2.1;
+      if (horiz) box(fixed, M(x0 + ((x1 - x0) * (i + 0.5)) / n), 0, M((y0 + y1) / 2), M((x1 - x0) / n) - 0.01, sh, M(y1 - y0) - 0.06, stairM);
+      else box(fixed, M((x0 + x1) / 2), 0, M(y0 + ((y1 - y0) * (i + 0.5)) / n), M(x1 - x0) - 0.06, sh, M((y1 - y0) / n) - 0.01, stairM);
+    }
+  };
+
+  // Выступающие в цех помещения: Shop W/R и южная Stairwell (границы совпадают с STRUCT.rooms)
+  // Shop W/R: [1459, 583, 1578.9, 727.1] — унитаз (чаша + бачок) и раковина
+  plane([1459, 583, 1578.9, 727.1], 0.005, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
+  part(1459, 583, 1578.9, 589, 2.6); part(1459, 583, 1465, 675, 2.6); part(1459, 711, 1465, 727.1, 2.6); part(1459, 721.1, 1578.9, 727.1, 2.6);
+  // Унитаз у северной стены Shop W/R (x ≈ 1525″, y ≈ 606″)
+  box(fixed, M(1525), 0.36, M(598), 0.44, 0.44, 0.2, fixt);
+  box(fixed, M(1525), 0, M(612), 0.34, 0.4, 0.46, fixt);
+  box(fixed, M(1525), 0.4, M(613), 0.38, 0.04, 0.44, mat('#e2e8f0', 'matte'));
+  // Раковина с тумбой у восточной стены Shop W/R
+  box(fixed, M(1560), 0, M(690), 0.52, 0.8, 0.82, furn);
+  box(fixed, M(1560), 0.8, M(690), 0.54, 0.06, 0.84, fixt);
+  doorArc(1459, 675, 36, 0, Math.PI / 2);
+  label('SHOP W/R', 1519, 655, 0.38, '#334155');
+
+  // Южная Stairwell + тамбур: [1515.8, 910, 1578.9, 1127.9] и [1457.3, 1072.7, 1515.8, 1127.9]
+  plane([1515.8, 910, 1578.9, 1127.9], 0.005, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
+  plane([1457.3, 1072.7, 1515.8, 1127.9], 0.005, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
+  part(1515.8, 910, 1578.9, 916, 2.6); part(1515.8, 910, 1521.8, 1072.7, 2.6); part(1457.3, 1072.7, 1521.8, 1078.7, 2.6); part(1457.3, 1072.7, 1463.3, 1127.9, 2.6);
+  stairs(1524, 920, 1575, 1068, 'y');
+  label('STAIRWELL', 1548, 995, 0.32, '#334155', Math.PI / 2);
+
+  // Офисное крыло (30'-5" × 95'-0": x = 1591..1943.7, y = 12.1..1127.9)
+  // 1) Север: Ladies & H/C W/R, Mens W/R, коридор, северо-восточный офис, северная лестница
+  part(1591, 195, 1730, 201); part(1591, 300, 1730, 306); part(1591, 385, 1730, 391);
+  part(1724, 12.1, 1730, 218); part(1724, 254, 1730, 325); part(1724, 361, 1730, 391);
+  doorArc(1730, 218, 34, 0, Math.PI / 2); doorArc(1730, 325, 34, 0, Math.PI / 2);
+  box(fixed, M(1618), 0, M(225), 0.5, 0.45, 0.6, fixt); box(fixed, M(1618), 0, M(275), 0.5, 0.45, 0.6, fixt); box(fixed, M(1690), 0.72, M(215), 0.85, 0.14, 0.45, fixt);
+  box(fixed, M(1618), 0, M(340), 0.5, 0.45, 0.6, fixt); box(fixed, M(1690), 0.72, M(325), 0.85, 0.14, 0.45, fixt);
+  label('LADIES & H/C W/R', 1660, 250, 0.28); label('MENS W/R', 1660, 345, 0.28);
+  // Северо-восточная комната + северная лестница (y = 290..415)
+  part(1805, 12.1, 1811, 210); part(1805, 246, 1811, 296); part(1805, 290, 1943.7, 296); part(1805, 409, 1943.7, 415);
+  stairs(1812, 298, 1938, 406, 'x');
+  box(fixed, M(1880), 0, M(130), 1.4, 0.74, 0.75, desk);
+  label('OFFICE', 1878, 150, 0.34); label('STAIRWELL', 1875, 355, 0.32);
+
+  // 2) Центр: Reception Area (y = 391..583) + главный вход на восточной стене
+  box(fixed, M(1755), 0, M(490), 2.1, 1.05, 0.65, desk); box(fixed, M(1865), 0, M(545), 1.5, 0.46, 0.65, furn);
+  doorArc(1943.7, 470, 36, Math.PI / 2, Math.PI);
+  label('RECEPTION AREA', 1765, 445, 0.42);
+
+  // 3) Южная часть: Lunch Room, Tool Room (бывшая QC Room), коридор, 3 офиса по восточной стене
+  part(1591, 583, 1765, 589); part(1591, 835, 1765, 841);
+  part(1759, 583, 1765, 650); part(1759, 686, 1765, 880); part(1759, 916, 1765, 1127.9);
+  doorArc(1765, 650, 34, 0, Math.PI / 2); doorArc(1765, 880, 34, 0, Math.PI / 2);
+  // Lunch Room: кухонная столешница, холодильник, микроволновка, стол и стулья
+  box(fixed, M(1660), 0, M(605), 2.8, 0.88, 0.65, furn);
+  box(fixed, M(1635), 0.88, M(605), 0.56, 0.34, 0.42, mat('#334155', 'matte'));
+  box(fixed, M(1735), 0, M(608), 0.78, 1.85, 0.76, fixt);
+  box(fixed, M(1675), 0, M(725), 1.9, 0.74, 1.0, desk);
+  for (const [cx, cz] of [[1655, 695], [1695, 695], [1655, 755], [1695, 755]]) {
+    box(fixed, M(cx), 0, M(cz), 0.42, 0.45, 0.42, mat('#475569', 'matte'));
+  }
+  label('LUNCH ROOM', 1678, 795, 0.38);
+  // Tool Room (по правке Владимира вместо QC Room): интерьер в стиле Toolroom 3D
+  plane([1591, 841, 1759, 1127.9], 0.006, new THREE.MeshLambertMaterial({ color: '#dce3ec' }));
+  const trBlue = mat('#1e5296', 'matte'), trDark = mat('#334155', 'matte'), trTop = mat('#d4b07c', 'matte'), trSteel = mat('#cbd5e1', 'matte');
+  // Западный ряд: 4 синие инструментальные тумбы с выдвижными ящиками + столешница
+  for (let i = 0; i < 4; i++) {
+    const cz = M(875 + i * 54);
+    box(fixed, M(1612), 0, cz, 0.72, 0.9, 1.25, trBlue);
+    box(fixed, M(1612), 0.9, cz, 0.78, 0.05, 1.32, trTop);
+    for (let j = 0; j < 5; j++) box(fixed, M(1612) + 0.37, 0.14 + j * 0.15, cz, 0.02, 0.025, 1.05, trSteel);
+  }
+  // Южный ряд: стойки для оправок + пресеттер инструмента
+  box(fixed, M(1655), 0, M(1108), 1.8, 0.92, 0.68, trDark); box(fixed, M(1655), 0.92, M(1108), 1.86, 0.05, 0.72, trTop);
+  for (let i = 0; i < 6; i++) box(fixed, M(1625 + i * 11), 0.97, M(1108), 0.07, 0.18, 0.07, trSteel);
+  // Пресеттер инструмента (колонна + экран)
+  box(fixed, M(1715), 0, M(1108), 0.75, 0.9, 0.65, trBlue);
+  box(fixed, M(1715), 0.9, M(1112), 0.14, 0.75, 0.14, trDark);
+  box(fixed, M(1725), 1.35, M(1106), 0.32, 0.24, 0.06, mat('#2563eb', 'glow'));
+  // Восточный ряд: высокие шкафы хранения оснастки
+  for (let i = 0; i < 3; i++) {
+    const cz = M(950 + i * 52);
+    box(fixed, M(1742), 0, cz, 0.62, 1.95, 1.2, i === 1 ? trDark : trBlue);
+    box(fixed, M(1742) - 0.32, 0.95, cz, 0.02, 0.35, 0.04, trSteel);
+  }
+  // Центральный сборочный островной верстак
+  box(fixed, M(1678), 0, M(985), 1.15, 0.88, 2.0, trDark); box(fixed, M(1678), 0.88, M(985), 1.24, 0.06, 2.1, trTop);
+  label('TOOL ROOM', 1678, 868, 0.38, '#1e3a8a');
+  // 3 офиса вдоль восточной стены (x = 1825..1943.7)
+  part(1825, 583, 1943.7, 589); part(1825, 765, 1943.7, 771); part(1825, 955, 1943.7, 961);
+  part(1825, 583, 1831, 635); part(1825, 671, 1831, 805); part(1825, 841, 1831, 995); part(1825, 1031, 1831, 1127.9);
+  doorArc(1825, 635, 34, Math.PI / 2, Math.PI); doorArc(1825, 805, 34, Math.PI / 2, Math.PI); doorArc(1825, 995, 34, Math.PI / 2, Math.PI);
+  for (const [oy, nm] of [[675, 'OFFICE'], [860, 'OFFICE'], [1045, 'OFFICE']]) {
+    box(fixed, M(1900), 0, M(oy), 0.75, 0.74, 1.5, desk);
+    label(nm, 1882, oy + 40, 0.34);
+  }
+  // Окна вдоль восточной наружной стены офиса
+  const winMat = mat('#93c5fd', 'matte');
+  for (const wy of [120, 480, 675, 860, 1045]) box(walls[2].full, M(1943.7) - 0.02, 1.0, M(wy), 0.08, 1.4, 1.8, winMat);
+
+  // Промышленный декор вдоль свободных участков южной стены (не участвует в коллизиях, сливается в bake)
+  const yelCab = mat('#eab308', 'matte'), drumBlue = mat('#1d4ed8', 'matte'), drumTeal = mat('#0f766e', 'matte'), binRed = mat('#dc2626', 'matte');
+  const zSouth = M(1114);
+  const addDrawerCab = (xIn) => {
+    const x = M(xIn);
+    box(fixed, x, 0, zSouth, 1.1, 0.92, 0.62, trBlue);
+    box(fixed, x, 0.92, zSouth, 1.14, 0.04, 0.66, trTop);
+    for (let j = 0; j < 5; j++) box(fixed, x, 0.14 + j * 0.15, zSouth - 0.315, 0.92, 0.025, 0.02, trSteel);
+  };
+  const addYellowCab = (xIn) => {
+    const x = M(xIn);
+    box(fixed, x, 0, zSouth, 1.05, 1.65, 0.56, yelCab);
+    box(fixed, x, 1.15, zSouth - 0.285, 0.72, 0.14, 0.015, binRed);
+    box(fixed, x, 0.85, zSouth - 0.285, 0.04, 0.22, 0.03, trDark);
+  };
+  const addDrum = (xIn, m) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.88, 14), m);
+    c.position.set(M(xIn), 0.44, zSouth); c.receiveShadow = true; fixed.add(c);
+  };
+  const addBinRack = (xIn) => {
+    const x = M(xIn);
+    box(fixed, x, 0, zSouth, 1.25, 1.6, 0.5, trDark);
+    for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) {
+      box(fixed, x + c * 0.36, 0.2 + r * 0.34, zSouth - 0.06, 0.28, 0.22, 0.38, (r + c) % 2 ? trBlue : yelCab);
+    }
+  };
+  // 1) Между PUMA 300 и Ibarmia
+  addYellowCab(408); addDrawerCab(456); addDrum(496, drumBlue); addDrum(522, drumTeal);
+  // 2) Между Ibarmia и DNM 6700
+  addBinRack(822); addDrawerCab(868);
+  // 3) Между DNM 6700 и F650
+  addDrawerCab(1048); addDrum(1082, drumBlue);
+  // 4) Справа от F650 перед Tools Table 4
+  addYellowCab(1238);
+
+  if (arcPts.length) {
+    const ag = new THREE.BufferGeometry().setFromPoints(arcPts);
+    scene.add(new THREE.LineSegments(ag, new THREE.LineBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.6 })));
+  }
+
   for (const [x0, y0, x1, y1] of STRUCT.posts) box(fixed, M(x0 + x1) / 2, 0, M(y0 + y1) / 2, M(x1 - x0), WALL_H, M(y1 - y0), mat('#e0a100'));
   for (const [, y0, x1, y1] of STRUCT.doors) { box(walls[7].full, M(x1) + 0.02, 0, M(y0 + y1) / 2, 0.04, 2.15, M(y1 - y0), mat('#5b616a')); box(walls[7].full, M(x1) + 0.03, 2.25, M(y0 + y1) / 2, 0.05, 0.2, 0.5, mat('#ef4444', 'glow')); }
 
@@ -136,9 +329,6 @@ export function buildBuilding(scene) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: slabBanner(sl), transparent: true }));
     b.rotation.x = -Math.PI / 2; b.position.set(M(sl.r[0] + sl.r[2]) / 2, 0.014, M(sl.r[3]) + bh / 2 + 0.08); scene.add(b);
   }
-  const { t, a } = textTexture('ADJACENT BAY', { color: '#5b6470' });
-  const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.1 * a, 1.1), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-  bay.rotation.set(-Math.PI / 2, 0, Math.PI / 2); bay.position.set(M(1767), 0.02, M(570)); scene.add(bay);
 
   return {
     slabs, over,
