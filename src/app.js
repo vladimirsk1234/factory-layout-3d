@@ -1,11 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { DIRS, IN, bounds, fmtLen, nearest, overlaps, rectPoly, rotatePoint, transformRects } from './geom.js';
 import { CONF, ITEMS, STRUCT, byId, footprint, presetState, specOf } from './data.js';
 import { buildModel } from './models.js';
@@ -39,20 +33,18 @@ function commit(before) {
 function restore(json) { state = clean(JSON.parse(json)); write(KEY, state); syncAll(); ui(); }
 
 // ---------- Сцена ----------
-// Свет, экспозиция, фон и постобработка взяты из Toolroom 3D. Точечные лампы оттуда не перенесены: они дают блики на стенах и балках. Там единица — дюйм, а комната короче цеха, поэтому расстояния умножены на K.
-const lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: lite ? 'low-power' : 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lite ? 1.5 : 2));
+// Кадр рисуется сразу на экран, без постобработки: её буферы HalfFloat ×4 MSAA вместе с картой теней 4096 роняли контекст WebGL
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+let ratio = Math.min(devicePixelRatio || 1, 1.5); renderer.setPixelRatio(ratio);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
-renderer.toneMappingExposure = 0.66;
+renderer.toneMappingExposure = 1.08;
 $('#view').append(renderer.domElement);
-const BG = new THREE.Color('#1b2431'), BG_PLAN = new THREE.Color('#f1f5f9'), FOG = new THREE.Fog('#1b2431', 200, 460);
+const BG = new THREE.Color('#e6ecf3'), BG_PLAN = new THREE.Color('#f1f5f9');
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.34;
 const C = new THREE.Vector3((STRUCT.w * IN) / 2 - 4, 0, (STRUCT.h * IN) / 2), K = 0.13;
-scene.add(new THREE.HemisphereLight('#f4f7fb', '#8f877d', 0.4));
-const sun = new THREE.DirectionalLight('#fff3e2', 1.15); sun.position.set(C.x + 70 * K, 430 * K, C.z + 120 * K); sun.target.position.copy(C); sun.castShadow = true;
-sun.shadow.mapSize.setScalar(lite ? 2048 : 4096); sun.shadow.bias = lite ? -0.001 : -0.0004; sun.shadow.normalBias = lite ? 0.07 : 0.03; sun.shadow.radius = 3;
+scene.add(new THREE.HemisphereLight('#f4f7fb', '#b4aea6', 1.6));
+const sun = new THREE.DirectionalLight('#fff3e2', 1.5); sun.position.set(C.x + 70 * K, 430 * K, C.z + 120 * K); sun.target.position.copy(C); sun.castShadow = true;
+sun.shadow.mapSize.setScalar(2048); sun.shadow.bias = -0.001; sun.shadow.normalBias = 0.07; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 26, bottom: -26, near: 20, far: 100 });
 const fill = new THREE.DirectionalLight('#d6e6ff', 0.35); fill.position.set(C.x - 120 * K, 260 * K, C.z - 160 * K); fill.target.position.copy(C);
 scene.add(sun, sun.target, fill, fill.target);
@@ -63,21 +55,18 @@ const orbit = new OrbitControls(persp, renderer.domElement), flat = new OrbitCon
 orbit.minPolarAngle = Math.PI / 2 - 1.48; orbit.maxPolarAngle = Math.PI / 2 - 0.08; orbit.minDistance = 2; orbit.maxDistance = 190; orbit.zoomSpeed = 2; orbit.screenSpacePanning = false;
 flat.enableRotate = false; flat.minZoom = 0.6; flat.maxZoom = 14;
 flat.mouseButtons.LEFT = THREE.MOUSE.PAN; flat.touches.ONE = THREE.TOUCH.PAN;
-const composer = lite ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
-const base = new RenderPass(scene, cam), ao = new GTAOPass(scene, cam, 2, 2), bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.1, 0.3, 1.4);
-ao.blendIntensity = 1; ao.updateGtaoMaterial({ radius: 0.45, thickness: 0.3, scale: 1.2 });
-// Стекло и прозрачные будущие станки не участвуют в затенении, иначе за ними темнеет
-const hideLines = ao._overrideVisibility.bind(ao);
-ao._overrideVisibility = () => { hideLines(); scene.traverseVisible((o) => { if (o.isMesh && o.material.transparent) ao._visibilityCache.push(o); }); for (const o of ao._visibilityCache) o.visible = false; };
-if (composer) for (const q of [base, ao, bloom, new OutputPass()]) composer.addPass(q);
 function draw() {
   const plan = mode === 'plan';
-  renderer.toneMapping = plan ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; scene.background = plan ? BG_PLAN : BG; scene.fog = plan ? null : FOG;
-  if (!composer) { renderer.render(scene, cam); return; }
-  ao.enabled = bloom.enabled = !plan; base.camera = ao.camera = cam; composer.render();
+  renderer.toneMapping = plan ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; scene.background = plan ? BG_PLAN : BG;
+  renderer.render(scene, cam);
 }
-let dirty = true; const redraw = () => { dirty = true; };
-orbit.addEventListener('change', redraw); flat.addEventListener('change', redraw);
+// dirty — нужен кадр, stale — нужно заново разложить подписи. При движении камеры подписи только сдвигаются
+let dirty = true, stale = true, movedAt = 0; const redraw = () => { dirty = stale = true; }, moved = () => { dirty = true; movedAt = performance.now(); };
+orbit.addEventListener('change', moved); flat.addEventListener('change', moved);
+// После сброса видеокарты three.js пересоздаёт буферы сам, а тени и кадр надо запросить
+let lostTimer;
+renderer.domElement.addEventListener('webglcontextlost', () => { lostTimer = setTimeout(() => toast('Видеокарта сбросила 3D. Обновите страницу'), 3000); });
+renderer.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(lostTimer); ratio = 1; renderer.shadowMap.needsUpdate = true; resize(); });
 
 function home() {
   const k = Math.max(1, 1.75 / (innerWidth / innerHeight)), d = 47 * k, yaw = -0.2, pitch = 0.9;
@@ -89,7 +78,7 @@ function resize() {
   document.body.style.setProperty('--top', `${$('#top').offsetHeight + 20}px`);
   orbit.rotateSpeed = (0.0055 * h) / (2 * Math.PI); orbit.panSpeed = (0.0018 * h) / (2 * Math.tan(THREE.MathUtils.degToRad(23)));
   persp.setViewOffset(w, h, ox, oy, w, h); ortho.setViewOffset(w, h, ox, oy, w, h);
-  renderer.setSize(w, h); composer?.setPixelRatio(renderer.getPixelRatio()); composer?.setSize(w, h); persp.aspect = a; persp.updateProjectionMatrix();
+  renderer.setPixelRatio(ratio); renderer.setSize(w, h); persp.aspect = a; persp.updateProjectionMatrix();
   const hh = Math.max(17.8, small() ? 27 / a : (27 / a) * (w / (w - 270))); Object.assign(ortho, { left: -hh * a, right: hh * a, top: hh, bottom: -hh }); ortho.updateProjectionMatrix(); redraw();
 }
 
@@ -160,66 +149,79 @@ function measure() {
 }
 const lineGroup = new THREE.Group(); scene.add(lineGroup);
 const lm = { n: new THREE.MeshBasicMaterial({ color: '#2f72cf' }), w: new THREE.MeshBasicMaterial({ color: '#d07a1c' }), s: new THREE.MeshBasicMaterial({ color: '#0f4fa8', depthTest: false }), sw: new THREE.MeshBasicMaterial({ color: '#b45309', depthTest: false }) };
-const unit = new THREE.BoxGeometry(1, 1, 1);
+const bars = Object.fromEntries(Object.entries(lm).map(([k, m]) => { const o = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, 600); o.count = 0; o.frustumCulled = false; if (k[0] === 's') o.renderOrder = 5; lineGroup.add(o); return [k, o]; }));
+const barM = new THREE.Matrix4();
 function drawLines(list) {
-  lineGroup.clear();
+  for (const k in bars) bars[k].count = 0;
   for (const m of list) {
-    const mt = m.sel ? (m.wall ? lm.sw : lm.s) : m.wall ? lm.w : lm.n, th = m.sel ? 0.05 : 0.028, y = m.far ? 0.1 : 0.07, hx = Math.abs(m.b[0] - m.a[0]) > Math.abs(m.b[1] - m.a[1]);
-    const add = (x, z, w, d) => { const o = new THREE.Mesh(unit, mt); o.scale.set(w, th * 0.6, d); o.position.set(x, y, z); if (m.sel) o.renderOrder = 5; lineGroup.add(o); };
+    const o = bars[m.sel ? (m.wall ? 'sw' : 's') : m.wall ? 'w' : 'n'], th = m.sel ? 0.05 : 0.028, y = m.far ? 0.1 : 0.07, hx = Math.abs(m.b[0] - m.a[0]) > Math.abs(m.b[1] - m.a[1]);
+    const add = (x, z, w, d) => { if (o.count < 600) o.setMatrixAt(o.count++, barM.makeScale(w, th * 0.6, d).setPosition(x, y, z)); };
     add((m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2, hx ? m.d : th, hx ? th : m.d);
     for (const p of [m.a, m.b]) add(p[0], p[1], hx ? th : 0.34, hx ? 0.34 : th);
   }
+  for (const k in bars) bars[k].instanceMatrix.needsUpdate = true;
 }
 
-// Закрыта ли точка на полу корпусом станка: луч камеры против габаритных коробок, дешевле лучей по сетке
+// Где отрезок o→e входит в габаритные коробки станка (0…1) или null. Намного дешевле луча по сетке
+function enter(id, o, e, f = 1) {
+  const s = state[id], n = nodes[id], H = (n.spec.h / 1000) * f, [ax, az] = rotatePoint(o.x - s.x, o.z - s.z, -s.r), [bx, bz] = rotatePoint(e.x - s.x, e.z - s.z, -s.r);
+  let best = null;
+  for (const r of n.rects) {
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [a, b, lo, hi] of [[ax, bx, r[0], r[2]], [az, bz, r[1], r[3]], [o.y, e.y, 0, H]]) {
+      const d = b - a; if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) ok = false; continue; }
+      const p = (lo - a) / d, q = (hi - a) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+    }
+    if (ok && t0 < t1 && (best === null || t0 < best)) best = t0;
+  }
+  return best;
+}
 function hidden(x, z) {
   if (mode === 'plan') return false;
-  const o = cam.position;
-  return live().some((i) => {
-    if (i.plan || OPEN.has(i.id)) return false;
-    const n = nodes[i.id], s = state[i.id], H = n.spec.h / 1000 * 0.9, [ax, az] = rotatePoint(o.x - s.x, o.z - s.z, -s.r), [bx, bz] = rotatePoint(x - s.x, z - s.z, -s.r);
-    return n.rects.some((r) => {
-      let t0 = 0, t1 = 0.995;
-      for (const [a, b, lo, hi] of [[ax, bx, r[0], r[2]], [az, bz, r[1], r[3]], [o.y, 0.1, 0, H]]) {
-        const d = b - a; if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) return false; continue; }
-        const p = (lo - a) / d, q = (hi - a) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
-      }
-      return t0 < t1;
-    });
-  });
+  const e = { x, y: 0.1, z };
+  return live().some((i) => { if (i.plan || OPEN.has(i.id)) return false; const t = enter(i.id, cam.position, e, 0.9); return t !== null && t < 0.995; });
 }
 
 // ---------- Подписи ----------
-const pool = []; const v3 = new THREE.Vector3();
+const pool = []; let shown = []; const v3 = new THREE.Vector3();
+const proj = (x, y, z) => { const W = innerWidth, H = innerHeight; v3.set(x, y, z).project(cam); return v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? [(v3.x + 1) * W / 2, (1 - v3.y) * H / 2] : null; };
+function place(l) {
+  const p = proj(...l.at); if (l.el.hidden !== !p) l.el.hidden = !p;
+  if (p) l.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-50%)`;
+}
 function labels() {
-  const list = [], W = innerWidth, H = innerHeight;
-  const proj = (x, y, z) => { v3.set(x, y, z).project(cam); return v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? [(v3.x + 1) * W / 2, (1 - v3.y) * H / 2] : null; };
+  const list = [];
   const near = (x, z) => (mode === 'walk' ? Math.hypot(x - cam.position.x, z - cam.position.z) < 11 : true);
   for (const m of measure()) {
     const f = m.far ? 0.72 : 0.5, x = m.a[0] + (m.b[0] - m.a[0]) * f, z = m.a[1] + (m.b[1] - m.a[1]) * f, p = near(x, z) && (m.sel || !hidden(x, z)) && proj(x, 0.1, z);
-    if (p) list.push({ p, c: `lb dm${m.wall ? ' wall' : ''}${m.sel ? ' sel' : ''}${m.d < 0.6 ? ' tight' : ''}`, t: fmtLen(m.d, pref.unit).replace(/ \(.*/, ''), pr: m.sel ? 0 : m.wall ? 4 : 3 });
+    if (p) list.push({ p, at: [x, 0.1, z], c: `lb dm${m.wall ? ' wall' : ''}${m.sel ? ' sel' : ''}${m.d < 0.6 ? ' tight' : ''}`, t: fmtLen(m.d, pref.unit).replace(/ \(.*/, ''), pr: m.sel ? 0 : m.wall ? 4 : 3 });
   }
   if (pref.names) for (const i of live()) {
-    const s = state[i.id], p = near(s.x, s.z) && proj(s.x, mode === 'walk' ? Math.min(2.2, i.h / 1000) : i.h / 1000 + 0.15, s.z), on = i.id === sel;
-    if (p) list.push({ p, c: `lb nm${i.eq ? ' eq' : ''}${i.plan ? ' plan' : ''}${i.temp ? ' temp' : ''}${on ? ' sel' : ''}`, t: i.plan ? `Будущий: ${i.name}` : i.temp ? `${i.name} · место не задано` : i.name, pr: on ? 0 : i.eq ? 5 : 2 });
+    const s = state[i.id], y = mode === 'walk' ? Math.min(2.2, i.h / 1000) : i.h / 1000 + 0.15, p = near(s.x, s.z) && proj(s.x, y, s.z), on = i.id === sel;
+    if (p) list.push({ p, at: [s.x, y, s.z], c: `lb nm${i.eq ? ' eq' : ''}${i.plan ? ' plan' : ''}${i.temp ? ' temp' : ''}${on ? ' sel' : ''}`, t: i.plan ? `Будущий: ${i.name}` : i.temp ? `${i.name} · место не задано` : i.name, pr: on ? 0 : i.eq ? 5 : 2 });
   }
   // Подписи с меньшим приоритетом уступают место, чтобы текст не накладывался
-  list.sort((a, b) => a.pr - b.pr); const taken = []; let n = 0;
+  list.sort((a, b) => a.pr - b.pr); const taken = []; let n = 0; shown = [];
   for (const l of list) {
     const w = l.t.length * (l.c.includes('sel') ? 8 : 6.7) + 14, h = 20, r = [l.p[0] - w / 2, l.p[1] - h / 2, l.p[0] + w / 2, l.p[1] + h / 2];
     if (l.pr && taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
     taken.push(r);
     const el = (pool[n] ??= $('#labels').appendChild(document.createElement('div'))); n++;
     if (el.className !== l.c) el.className = l.c; if (el.textContent !== l.t) el.textContent = l.t;
-    el.style.transform = `translate(${l.p[0].toFixed(1)}px,${l.p[1].toFixed(1)}px) translate(-50%,-50%)`; el.hidden = false;
+    l.el = el; shown.push(l); place(l);
   }
-  for (; n < pool.length; n++) pool[n].hidden = true;
+  for (; n < pool.length; n++) if (!pool[n].hidden) pool[n].hidden = true;
 }
 
 // ---------- Мышь и касания ----------
 const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ptr = new THREE.Vector2();
 const aim = (e) => { ptr.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(ptr, cam); };
 const pick = () => ray.intersectObjects(live().map((i) => nodes[i.id].g), true).find((h) => h.object.isMesh && h.object.visible)?.object.userData.id ?? null;
+const hover = () => {
+  const o = ray.ray.origin, e = ray.ray.at(300, new THREE.Vector3()); let id = null, best = 1;
+  for (const i of live()) { const t = enter(i.id, o, e); if (t !== null && t < best) { best = t; id = i.id; } }
+  return id;
+};
 const hitGround = (y) => { ground.constant = -y; return ray.ray.intersectPlane(ground, new THREE.Vector3()); };
 let drag = null, look = null; const fingers = new Set(), el = renderer.domElement;
 const ctl = () => (mode === 'plan' ? flat : orbit);
@@ -230,9 +232,10 @@ el.addEventListener('pointerdown', (e) => {
   aim(e); const id = pick();
   if (mode === 'walk') { look = { x: e.clientX, y: e.clientY, id, moved: 0 }; el.setPointerCapture(e.pointerId); return; }
   drag = { id, sx: e.clientX, sy: e.clientY, moved: false, before: snap() };
-  if (id && !pref.lock && !byId[id].lock) {
+  // В 3D тянется только выбранный станок, иначе попытка повернуть вид сдвигала бы технику
+  if (id && !pref.lock && !byId[id].lock && (mode === 'plan' || id === sel)) {
     // Плоскость на высоте захвата, чтобы станок не «убегал» из-под курсора
-    const h = ray.intersectObject(nodes[id].g, true)[0], p = mode === 'plan' ? hitGround(0) : h.point;
+    const h = mode !== 'plan' && ray.intersectObject(nodes[id].g, true).find((q) => q.object.isMesh), p = mode === 'plan' ? hitGround(0) : h.point;
     Object.assign(drag, { move: true, y: mode === 'plan' ? 0 : p.y, ox: state[id].x - p.x, oz: state[id].z - p.z });
     ctl().enabled = false; el.setPointerCapture(e.pointerId);
   }
@@ -240,9 +243,9 @@ el.addEventListener('pointerdown', (e) => {
 el.addEventListener('pointermove', (e) => {
   if (look) {
     const dx = e.clientX - look.x, dy = e.clientY - look.y; look.moved += Math.abs(dx) + Math.abs(dy); look.x = e.clientX; look.y = e.clientY;
-    walk.yaw += dx * 0.005; walk.pitch = Math.max(-0.8, Math.min(0.8, walk.pitch - dy * 0.004)); redraw(); return;
+    walk.yaw += dx * 0.005; walk.pitch = Math.max(-0.8, Math.min(0.8, walk.pitch - dy * 0.004)); moved(); return;
   }
-  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && mode !== 'walk') { aim(e); const id = pick(); el.style.cursor = id ? (pref.lock || byId[id].lock ? 'pointer' : 'grab') : ''; } return; }
+  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && mode !== 'walk') { aim(e); const id = hover(); el.style.cursor = id ? (pref.lock || byId[id].lock || (mode === 'orbit' && id !== sel) ? 'pointer' : 'grab') : ''; } return; }
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) { if (!drag.moved && drag.move && sel !== drag.id) select(drag.id); drag.moved = true; }
   if (!drag.move || !drag.moved) return;
   aim(e); const p = hitGround(drag.y); if (!p) return;
@@ -355,18 +358,23 @@ $$('#pad button').forEach((b) => { b.onpointerdown = (e) => { b.setPointerCaptur
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('resize', () => { resize(); ui(); });
 
 // ---------- Цикл: кадр рисуется только при изменениях ----------
-let last = 0;
+let last = 0, laidAt = 0, slow = 0, frames = 0;
 renderer.setAnimationLoop((t) => {
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const raw = t - last, dt = Math.min(0.05, raw / 1000); last = t;
   if (mode === 'walk') {
     const has = (...k) => (k.some((q) => keys.has(q)) ? 1 : 0), f = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), r = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft');
-    if (f || r) { const v = 1.9 * dt * (has('ShiftLeft', 'ShiftRight') ? 2.5 : 1); step((Math.sin(walk.yaw) * f + Math.cos(walk.yaw) * r) * v, (-Math.cos(walk.yaw) * f + Math.sin(walk.yaw) * r) * v); dirty = true; }
+    if (f || r) { const v = 1.9 * dt * (has('ShiftLeft', 'ShiftRight') ? 2.5 : 1); step((Math.sin(walk.yaw) * f + Math.cos(walk.yaw) * r) * v, (-Math.cos(walk.yaw) * f + Math.sin(walk.yaw) * r) * v); moved(); }
     walk.x = Math.max(0.6, Math.min(39.7, walk.x)); walk.z = Math.max(walk.x < 17.3 ? 14.4 : 0.6, Math.min(28.3, walk.z));
     persp.position.set(walk.x, 1.63, walk.z); persp.lookAt(walk.x + Math.sin(walk.yaw) * Math.cos(walk.pitch), 1.63 + Math.sin(walk.pitch), walk.z - Math.cos(walk.yaw) * Math.cos(walk.pitch));
   }
-  if (!dirty) return; dirty = false;
-  bld.cutaway(cam.position, mode); bld.over.visible = pref.over && (mode === 'walk' || (mode === 'orbit' && cam.position.distanceTo(orbit.target) > 22)); measure(); draw(); labels();
+  const now = performance.now(), moving = now - movedAt < 160;
+  if (movedAt && (!moving || (mode === 'walk' && now - laidAt > 300))) { if (!moving) movedAt = 0; dirty = stale = true; }
+  if (!dirty) { slow = frames = 0; return; } dirty = false;
+  bld.cutaway(cam.position, mode); bld.over.visible = pref.over && (mode === 'walk' || (mode === 'orbit' && cam.position.distanceTo(orbit.target) > 22)); measure(); draw();
+  if (stale) { stale = false; laidAt = now; labels(); } else shown.forEach(place);
+  // Если видеокарта не успевает, один-два раза снижаем чёткость вместо рывков
+  if (moving) { slow += raw; if (++frames === 24) { if (slow / 24 > 30 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.75); resize(); } slow = frames = 0; } }
 });
 syncAll(); resize(); home(); ui();
 // Точка входа для автоматических проверок
-window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); redraw(); }, get state() { return state; }, nodes, select, setMode, measure, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : byId[id].h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };
+window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); }, get state() { return state; }, nodes, select, setMode, measure, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : byId[id].h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };

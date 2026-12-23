@@ -4,23 +4,18 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import MESH from './assets/meshes.json';
 
 const matCache = new Map();
+// Все краски матовые: блика нет, а кадр на телефоне считается быстрее. Вид отличает только прозрачные и светящиеся детали
 const KIND = {
-  paint: { roughness: 0.62, metalness: 0.05, envMapIntensity: 0.7 },
-  matte: { roughness: 0.93, metalness: 0 },
-  metal: { roughness: 0.6, metalness: 0.3 },
-  gloss: { roughness: 0.55, metalness: 0.05 },
-  glass: { roughness: 0.6, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false },
-  clear: { roughness: 0.8, metalness: 0, transparent: true, opacity: 0.09, depthWrite: false },
-  slat: { roughness: 0.9, metalness: 0, transparent: true, opacity: 0.38, depthWrite: false },
-  glow: { roughness: 0.5, metalness: 0 },
+  glass: { transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide },
+  clear: { transparent: true, opacity: 0.09, depthWrite: false, side: THREE.DoubleSide },
+  slat: { transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide },
 };
 
 export function mat(color, kind = 'paint') {
   const key = `${color}|${kind}`;
   if (!matCache.has(key)) {
-    const m = new THREE.MeshStandardMaterial({ color, ...KIND[kind] });
-    if (kind === 'glow') { m.emissive = new THREE.Color(color); m.emissiveIntensity = 0.85; }
-    if (['glass', 'clear', 'slat'].includes(kind)) m.side = THREE.DoubleSide;
+    const m = new THREE.MeshLambertMaterial({ color, ...KIND[kind] });
+    if (kind === 'glow') { m.emissive = new THREE.Color(color); }
     matCache.set(key, m);
   }
   return matCache.get(key);
@@ -38,7 +33,7 @@ function osb() {
     g.fillRect(-14 * rnd() - 5, -2.5, 28, 3 + rnd() * 5); g.restore();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  osbMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+  osbMat = new THREE.MeshLambertMaterial({ map: t });
   return osbMat;
 }
 
@@ -75,7 +70,7 @@ class Kit {
   }
   text(str, x, y, z, h, o = {}) {
     const { t, a } = textTexture(str, o);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(h * a, h), new THREE.MeshStandardMaterial({ map: t, transparent: !o.bg, roughness: 0.5 }));
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(h * a, h), new THREE.MeshLambertMaterial({ map: t, transparent: !o.bg }));
     p.position.set(x, y, z); if (o.rot) p.rotation.set(...o.rot);
     this.group.add(p); return this;
   }
@@ -716,26 +711,40 @@ const BUILD = {
   hwacheon: () => decode(MESH.hwacheon, cad('paint')),
 };
 
-const ghostCache = new Map();
-function ghost(m) {
-  if (!ghostCache.has(m)) {
-    const g = m.clone(); g.transparent = true; g.opacity = m.map ? 0.95 : 0.5; g.depthWrite = false;
-    if (!m.map) g.color.lerp(new THREE.Color('#5aa2ff'), 0.45);
-    ghostCache.set(m, g);
-  }
-  return ghostCache.get(m);
-}
-
+const flat = (o) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
+const BODY = { [THREE.FrontSide]: flat(), [THREE.DoubleSide]: flat({ side: THREE.DoubleSide }) };
+const GLOW = new THREE.MeshBasicMaterial({ vertexColors: true });
+const GHOST = flat({ transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }), GHOST_TINT = new THREE.Color('#5aa2ff');
 const edgeMat = new THREE.LineBasicMaterial({ color: '#2f6fc0', transparent: true, opacity: 0.55 });
 
-export function buildModel(spec) {
-  const g = BUILD[spec.build](spec);
-  if (spec.plan) {
-    const solid = []; g.traverse((o) => { if (o.isMesh && o.material !== zoneMat) solid.push(o); });
-    for (const o of solid) {
-      if (!o.material.map) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 35), edgeMat));
-      o.material = ghost(o.material); o.castShadow = false;
+// Сливает детали группы в одну-две сетки: цвет переходит в вершины, поэтому десятки красок не требуют отдельных вызовов отрисовки.
+// Текстурные детали остаются отдельными.
+export function bake(root, ghost = false) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), out = new THREE.Group(), sets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material, own = m.map || m === zoneMat, tinted = !own && (ghost || !m.transparent);
+    let g = own ? o.geometry : o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(inv.clone().multiply(o.matrixWorld));
+    if (own) { const q = new THREE.Mesh(g, m); q.castShadow = o.castShadow && !ghost; q.receiveShadow = o.receiveShadow; out.add(q); return; }
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    if (tinted) {
+      const c = m.color.clone(); if (ghost) c.lerp(GHOST_TINT, 0.45);
+      const a = new Uint16Array(g.attributes.position.count * 3), v = c.toArray().map((q) => Math.round(q * 65535));
+      for (let i = 0; i < a.length; i++) a[i] = v[i % 3];
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3, true));
     }
+    const to = ghost ? GHOST : m.transparent ? m : m.emissive?.getHex() ? GLOW : BODY[m.side];
+    if (!sets.has(to)) sets.set(to, { gs: [], cast: false });
+    const e = sets.get(to); e.gs.push(g); e.cast ||= o.castShadow && !ghost;
+    o.geometry.dispose();
+  });
+  for (const [m, { gs, cast }] of sets) {
+    const q = new THREE.Mesh(mergeGeometries(gs), m); q.castShadow = cast; q.receiveShadow = m !== GLOW && !m.transparent; out.add(q);
+    if (ghost) out.add(new THREE.LineSegments(new THREE.EdgesGeometry(q.geometry, 35), edgeMat));
   }
-  return g;
+  return out;
 }
+
+export const buildModel = (spec) => bake(BUILD[spec.build](spec), !!spec.plan);
