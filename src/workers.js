@@ -157,13 +157,10 @@ export function buildWorkers(scene, staticObs = []) {
   const tr1 = makePerson(19, false); tr1.root.position.set((1591 + 48) * IN, 0, (863.3 + 165) * IN); tr1.root.rotation.y = -Math.PI / 2;
   const tr2 = makePerson(20, false); tr2.root.position.set((1591 + 106) * IN, 0, (863.3 + 106) * IN); tr2.root.rotation.y = Math.PI;
 
-  // 3b. Lunch Room (2 обедающих)
-  const diner1 = makePerson(21, false); diner1.root.position.set(1648 * IN, -0.34, 705 * IN); diner1.root.rotation.y = 0; sit(diner1);
-  const plate1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.03, 14), M('#f8fafc')); plate1.position.set(1648 * IN, 0.76, 722 * IN); group.add(plate1);
+  // 3b. Lunch Room (2 обедающих — привязаны к lunch_table!)
+  const diner1 = makePerson(21, false); sit(diner1);
   const mug1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 10), M('#dc2626')); mug1.position.set(0, -0.26, 0.06); diner1.rArm.elbow.add(mug1);
-
-  const diner2 = makePerson(22, false); diner2.root.position.set(1688 * IN, -0.34, 765 * IN); diner2.root.rotation.y = Math.PI; sit(diner2);
-  const plate2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.03, 14), M('#f8fafc')); plate2.position.set(1688 * IN, 0.76, 748 * IN); group.add(plate2);
+  const diner2 = makePerson(22, false); sit(diner2);
 
   // 3c. Shop W/R: рабочий сидит на белом унитазе
   const wrPerson = makePerson(23, false); wrPerson.root.position.set(1525 * IN, -0.38, 613 * IN); wrPerson.root.rotation.y = 0; sit(wrPerson);
@@ -172,13 +169,21 @@ export function buildWorkers(scene, staticObs = []) {
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.018), M('#1e293b'));
   phone.position.set(0, 0.28, 0.32); phone.rotation.x = -0.5; wrPerson.upper.add(phone);
 
-  // 3d. Офис: блондинка-администратор в очках за L-образным столом ресепшн + менеджер в кабинете
+  // 3d. Офис: блондинка-администратор в очках (привязана к rec_desk!) + менеджер (привязан к off_desk2!)
   const rec = makePerson(24, false);
   const blondeM = M('#facc15');
   rec.head.traverse((o) => { if (o.isMesh && o.geometry === gHair) o.material = blondeM; });
   const blondePonytail = new THREE.Mesh(gBun, blondeM); blondePonytail.position.set(0, 0.02, -0.12); rec.head.add(blondePonytail);
-  rec.root.position.set(1698 * IN, -0.34, 518 * IN); rec.root.rotation.y = Math.PI / 2; sit(rec);
-  const mgr = makePerson(25, false); mgr.root.position.set(1878 * IN, -0.34, 675 * IN); mgr.root.rotation.y = Math.PI / 2; sit(mgr);
+  sit(rec);
+  const mgr = makePerson(25, false); sit(mgr);
+
+  // Сидячие рабочие, привязанные к своей редактируемой мебели (двигаются и поворачиваются вместе с ней!)
+  const seatedAnchors = [
+    { p: rec, id: 'rec_desk', lx: -0.15, lz: -0.23, lr: Math.PI / 2, y: -0.34 },
+    { p: mgr, id: 'off_desk2', lx: -0.56, lz: 0, lr: Math.PI / 2, y: -0.34 },
+    { p: diner1, id: 'lunch_table', lx: -0.5, lz: -0.76, lr: 0, y: -0.34 },
+    { p: diner2, id: 'lunch_table', lx: 0.5, lz: 0.76, lr: Math.PI, y: -0.34 },
+  ];
 
   // 4) Ходящие по A*-маршрутам рабочие (5 человек → итого 31)
   const carrier = makePerson(26, false);
@@ -335,6 +340,14 @@ export function buildWorkers(scene, staticObs = []) {
     const distLunch = Math.hypot(doorWalker.root.position.x - 1744.6 * IN, doorWalker.root.position.z - 668 * IN);
     lunchDoor.rotation.y = distLunch < 1.6 ? -Math.PI * 0.45 * (1 - distLunch / 1.6) : 0;
     wrDoor.rotation.y = -Math.max(0, Math.sin(tSec * 0.45)) * 0.35;
+
+    for (const sa of seatedAnchors) {
+      const s = state?.[sa.id], vis = !!s && !s.hide;
+      sa.p.root.visible = vis; if (!vis) continue;
+      const [wx, wz] = rotatePoint(sa.lx, sa.lz, s.r);
+      sa.p.root.position.set(s.x + wx, sa.y, s.z + wz);
+      sa.p.root.rotation.y = THREE.MathUtils.degToRad(s.r) + sa.lr;
+    }
 
     tr1.rArm.sh.rotation.x = -0.55 + Math.sin(tSec * 2.2) * 0.2; tr1.rArm.elbow.rotation.x = -0.55; tr1.lArm.sh.rotation.x = -0.4; tr1.lArm.elbow.rotation.x = -0.4;
     tr2.rArm.sh.rotation.x = -0.6 + Math.cos(tSec * 1.5) * 0.18; tr2.rArm.elbow.rotation.x = -0.6; tr2.head.rotation.y = Math.sin(tSec * 0.8) * 0.3;

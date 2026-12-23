@@ -167,7 +167,7 @@ function measure() {
     }
   }
   if (pref.dims === 'all') for (const a of L) {
-    if (a.eq || a.id === sel) continue;
+    if (a.eq || a.off || a.id === sel) continue;
     for (const { dir, any } of gapsOf(a.id)) {
       if (!any || any.d > 12) continue;
       const k = any.to.id ? [a.id, any.to.id].sort().join('|') : `${a.id}|${dir.key}`;
@@ -233,6 +233,7 @@ function labels() {
     if (p) list.push({ p, at: [x, 0.1, z], c: m.slab ? 'lb dm slab' : `lb dm${m.wall ? ' wall' : ''}${m.sel ? ' sel' : ''}${m.d < 0.6 ? ' tight' : ''}`, t: txt, pr: m.sel ? 0 : m.wall ? 4 : 3 });
   }
   if (pref.names) for (const i of live()) {
+    if (i.off && i.id !== sel) continue;
     const s = state[i.id], y = mode === 'walk' ? Math.min(2.2, i.h / 1000) : i.h / 1000 + 0.15, p = near(s.x, s.z) && proj(s.x, y, s.z), on = i.id === sel;
     if (p) list.push({ p, at: [s.x, y, s.z], c: `lb nm${i.eq ? ' eq' : ''}${i.plan ? ' plan' : ''}${on ? ' sel' : ''}`, t: i.plan ? `Planned: ${i.name}` : i.name, pr: on ? 0 : i.eq ? 5 : 2 });
   }
@@ -323,13 +324,14 @@ function edit(id, fn) { if (!editing) return; if (itemOf(id)?.lock) { toast('Thi
 function duplicate(id) {
   const it = itemOf(id), s = state[id];
   if (!editing || !it?.dup || !s) return;
-  const b = snap(), base = s.cloneOf || id;
-  let n = 4; while (state[`fixshelf${n}`]) n++;
-  const nid = `fixshelf${n}`, [dx, dz] = rotatePoint(0, 1.1, s.r);
+  const b = snap(), base = s.cloneOf || id, prefId = base.replace(/\d+$/, ''), baseName = it.name.replace(/ \d+$/, '');
+  let n = 2; while (state[`${prefId}${n}`]) n++;
+  const nid = `${prefId}${n}`, [dx, dz] = rotatePoint(0, 1.0, s.r);
   const nx = Math.max(0.5, Math.min(STRUCT.w * IN - 0.5, s.x + dx));
   const nz = Math.max(0.5, Math.min(STRUCT.h * IN - 0.5, s.z + (s.z + dz > STRUCT.h * IN - 0.6 ? -dz : dz)));
-  state[nid] = { x: nx, z: nz, r: s.r, hide: false, cloneOf: base, name: `Fixture Shelf ${n}` };
-  sync(nid); sel = nid; commit(b); toast(`Added Fixture Shelf ${n}`);
+  const nm = `${baseName} ${n}`;
+  state[nid] = { x: nx, z: nz, r: s.r, hide: false, cloneOf: base, name: nm };
+  sync(nid); sel = nid; commit(b); toast(`Added ${nm}`);
 }
 function setEditing(v) {
   if (drag?.moved && drag.move) { commit(drag.before); drag = null; ctl().enabled = true; }
@@ -346,7 +348,7 @@ let tt; function toast(t) { const o = $('#toast'); o.textContent = t; o.classLis
 
 // ---------- Интерфейс ----------
 function listUI() {
-  const sec = [['Machines', (i) => i.io], ['Planned machines', (i) => i.plan], ['Areas and equipment', (i) => i.eq]];
+  const sec = [['Machines', (i) => i.io], ['Planned machines', (i) => i.plan], ['Areas and equipment', (i) => i.eq], ['Office & Reception', (i) => i.off]];
   const items = allItems();
   $('#list').innerHTML = sec.map(([t, f]) => { const a = items.filter(f); return `<h3>${t} · ${a.length}</h3>` + a.map((i) => `<div class="it${i.id === sel ? ' sel' : ''}${state[i.id].hide ? ' off' : ''}"><button data-s="${i.id}" title="${esc(i.model)}"><span class="dot" style="background:${CONF[i.conf].c}"></span>${esc(i.name)}</button><button class="eye" data-h="${i.id}">${state[i.id].hide ? 'show' : 'hide'}</button></div>`).join(''); }).join('');
 }

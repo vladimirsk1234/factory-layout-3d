@@ -194,14 +194,12 @@ export function buildBuilding(scene) {
   // Северо-восточная комната + северная лестница (y = 290..415)
   part(1805, 12.1, 1811, 210); part(1805, 246, 1811, 296); part(1805, 290, 1943.7, 296); part(1805, 409, 1943.7, 415);
   stairs(1812, 298, 1938, 406, 'x');
-  box(fixed, M(1880), 0, M(130), 1.4, 0.74, 0.75, desk);
   label('OFFICE', 1878, 150, 0.34); label('STAIRWELL', 1875, 355, 0.32);
 
-  // 2) Центр: Reception Area (y = 391..583) по видео Владимира
+  // 2) Центр: Reception Area (y = 391..583) — стены, вывески, постер, полки, вход (мебель теперь редактируется в data.js!)
   plane([1591, 391, 1943.7, 583], 0.006, new THREE.MeshLambertMaterial({ color: '#ece9e2' }));
-  const warmWood = mat('#b6895b', 'matte'), darkTrim = mat('#262b33', 'matte'), darkWood = mat('#5c3a21', 'matte');
-  const chrome = mat('#cbd5e1', 'matte'), plantG = mat('#15803d', 'matte'), treeG = mat('#166534', 'matte');
-  const santaRed = mat('#dc2626', 'matte'), goldM = mat('#facc15', 'matte'), blkChair = mat('#1f2937', 'matte');
+  const darkTrim = mat('#262b33', 'matte'), darkWood = mat('#5c3a21', 'matte');
+  const chrome = mat('#cbd5e1', 'matte'), plantG = mat('#15803d', 'matte'), santaRed = mat('#dc2626', 'matte');
 
   const wallSign = (w, h, fn, x, y, z, ry) => {
     const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * (h / w));
@@ -211,25 +209,6 @@ export function buildBuilding(scene) {
     p.position.set(x, y, z); p.rotation.y = ry; scene.add(p);
   };
 
-  // L-образный стол ресепшн — повёрнут на 90° по часовой стрелке и стоит ближе к южной стене (y = 482..572)
-  // Основная стойка вдоль Z (лицом на восток +X к главному входу)
-  box(fixed, M(1728), 0, M(527), M(28), 0.76, M(90), warmWood);
-  box(fixed, M(1740), 0.76, M(527), M(6), 0.3, M(90), darkTrim);
-  box(fixed, M(1740), 1.06, M(527), M(12), 0.04, M(92), warmWood);
-  // Боковое крыло L-стола (return уходит на запад -X вдоль южного края)
-  box(fixed, M(1689), 0, M(558), M(54), 0.76, M(28), warmWood);
-  staticObs.push([M(1712), M(480), M(1746), M(575)], [M(1660), M(542), M(1718), M(575)]);
-  // Монитор, клавиатура, прозрачный диспенсер берушей и табличка EMPLOYEES ONLY на стойке
-  box(fixed, M(1728), 0.76, M(518), 0.04, 0.34, 0.56, darkTrim);
-  box(fixed, M(1726), 0.8, M(518), 0.015, 0.27, 0.5, mat('#38bdf8', 'glow'));
-  box(fixed, M(1718), 0.76, M(518), 0.15, 0.025, 0.44, darkTrim);
-  box(fixed, M(1740), 1.1, M(555), 0.14, 0.24, 0.16, mat('#bae6fd', 'clear'));
-  box(fixed, M(1740), 1.1, M(496), 0.03, 0.12, 0.32, mat('#dc2626', 'matte'));
-  // Офисное кресло за L-столом (лицом на восток +X)
-  box(fixed, M(1698), 0, M(518), 0.48, 0.46, 0.48, blkChair);
-  box(fixed, M(1690), 0.46, M(518), 0.08, 0.54, 0.46, blkChair);
-
-  // Западная стена приёмной рядом со стойкой: вывеска FMW, круглый логотип, МФУ и ролл-ап
   wallSign(1.85, 0.52, (g, W, H) => {
     g.fillStyle = '#9c6b3b'; g.fillRect(0, 0, W, H); g.strokeStyle = '#3f2814'; g.lineWidth = 10; g.strokeRect(5, 5, W - 10, H - 10);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -245,40 +224,6 @@ export function buildBuilding(scene) {
     g.font = '900 130px Arial, sans-serif'; g.fillText('FMW', W / 2, H / 2);
   }, M(1591.5), 1.9, M(462), Math.PI / 2);
 
-  // Офисное МФУ под логотипом FMW + ролл-ап баннер рядом
-  box(fixed, M(1608), 0, M(462), 0.66, 1.08, 0.72, fixt);
-  box(fixed, M(1608), 0.78, M(462), 0.68, 0.16, 0.74, darkTrim);
-  staticObs.push([M(1592), M(446), M(1624), M(478)]);
-  box(fixed, M(1606), 0, M(492), 0.22, 0.08, 0.85, chrome);
-  wallSign(0.82, 1.92, (g, W, H) => {
-    g.fillStyle = '#0f172a'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#dc2626'; g.fillRect(0, 0, W, H * 0.16);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '900 72px Arial, sans-serif'; g.fillText('FMW', W / 2, H * 0.11);
-    g.fillStyle = '#94a3b8'; for (let i = 0; i < 4; i++) g.fillRect(W * 0.18, H * (0.28 + i * 0.15), W * 0.64, H * 0.08);
-    g.fillStyle = '#e2e8f0'; g.font = '700 32px Arial, sans-serif'; g.fillText('PRECISION CNC', W / 2, H * 0.9);
-  }, M(1607), 1.04, M(492), Math.PI / 2);
-
-  // СЕВЕРНАЯ стена приёмной (зона ожидания): стеклянная витрина, напольные часы, постер EL CAZADOR, 2 кресла, ёлка и Санта
-  box(fixed, M(1620), 0, M(406), 0.95, 0.14, 0.45, darkTrim);
-  box(fixed, M(1620), 1.88, M(406), 0.95, 0.08, 0.45, darkTrim);
-  box(fixed, M(1620), 0.14, M(406), 0.92, 1.74, 0.42, mat('#e0f2fe', 'clear'));
-  for (let i = 0; i < 4; i++) {
-    const sy = 0.48 + i * 0.36;
-    box(fixed, M(1620), sy, M(406), 0.88, 0.02, 0.38, mat('#bae6fd', 'clear'));
-    for (let j = -1; j <= 1; j++) {
-      const partM = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.14, 10), chrome);
-      partM.position.set(M(1620) + j * 0.24, sy + 0.09, M(406)); fixed.add(partM);
-    }
-  }
-  staticObs.push([M(1598), M(393), M(1642), M(418)]);
-
-  // Напольные деревянные часы (Grandfather clock) на северной стене рядом с витриной
-  box(fixed, M(1656), 0, M(405), 0.5, 2.02, 0.36, darkWood);
-  box(fixed, M(1656), 1.48, M(413), 0.34, 0.34, 0.04, fixt);
-  box(fixed, M(1656), 0.72, M(413), 0.06, 0.55, 0.03, goldM);
-  staticObs.push([M(1644), M(393), M(1668), M(416)]);
-
-  // Постер парусника EL CAZADOR на северной стене (смотрит на юг +Z)
   wallSign(0.9, 0.65, (g, W, H) => {
     g.fillStyle = '#0c4a6e'; g.fillRect(0, 0, W, H); g.strokeStyle = '#1e293b'; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14);
     g.fillStyle = '#f8fafc'; g.beginPath(); g.moveTo(W * 0.45, H * 0.16); g.lineTo(W * 0.7, H * 0.62); g.lineTo(W * 0.32, H * 0.62); g.fill();
@@ -286,36 +231,12 @@ export function buildBuilding(scene) {
     g.fillStyle = '#fde68a'; g.textAlign = 'center'; g.font = '800 34px Georgia, serif'; g.fillText('EL CAZADOR', W / 2, H * 0.88);
   }, M(1696), 1.55, M(392), 0);
 
-  // Два чёрных гостевых кресла + полки с растениями и деталями вдоль северной стены (y = 415)
   for (const cx of [1832, 1866]) {
-    box(fixed, M(cx), 0, M(432), 0.58, 0.44, 0.56, blkChair);
-    box(fixed, M(cx), 0.44, M(422), 0.56, 0.52, 0.09, blkChair);
     box(fixed, M(cx), 1.38, M(419), 0.62, 0.04, 0.22, darkWood);
     box(fixed, M(cx) - 0.14, 1.42, M(419), 0.14, 0.14, 0.14, darkTrim);
     box(fixed, M(cx) - 0.14, 1.56, M(419), 0.18, 0.16, 0.18, plantG);
     box(fixed, M(cx) + 0.15, 1.42, M(419), 0.12, 0.14, 0.12, chrome);
   }
-  staticObs.push([M(1818), M(416), M(1884), M(446)]);
-
-  // Новогодняя ёлка и Санта-Клаус в северо-восточном углу приёмной (на северной стене)
-  const tx = M(1920), tz = M(435);
-  box(fixed, tx, 0, tz, 0.36, 0.12, 0.36, darkWood);
-  for (let i = 0; i < 4; i++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.58 - i * 0.11, 0.62, 10), treeG);
-    cone.position.set(tx, 0.45 + i * 0.42, tz); fixed.add(cone);
-  }
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), goldM); star.position.set(tx, 2.08, tz); fixed.add(star);
-  for (let i = 0; i < 8; i++) {
-    const a = i * 0.85, r = 0.42 - (i % 3) * 0.1;
-    const orn = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), i % 2 ? santaRed : goldM);
-    orn.position.set(tx + Math.cos(a) * r, 0.55 + (i % 4) * 0.32, tz + Math.sin(a) * r); fixed.add(orn);
-  }
-  const sxS = M(1896), szS = M(434);
-  box(fixed, sxS, 0, szS, 0.28, 0.58, 0.24, santaRed);
-  box(fixed, sxS, 0.58, szS, 0.18, 0.18, 0.18, mat('#f1c8a5', 'matte'));
-  box(fixed, sxS, 0.56, szS + 0.08, 0.16, 0.14, 0.06, fixt);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.24, 8), santaRed); hat.position.set(sxS, 0.86, szS); fixed.add(hat);
-  staticObs.push([M(1888), M(416), M(1940), M(456)]);
 
   // Чёрные двери, вывеска EMPLOYEES ONLY над коридором и детали главного входа на восточной стене
   box(fixed, M(1727), 0, M(343), 0.06, 2.15, M(34), darkTrim); // чёрная дверь Men's W/R
@@ -342,14 +263,7 @@ export function buildBuilding(scene) {
   doorArc(TR_X1, 650, 34, 0, Math.PI / 2); doorArc(TR_X1, TR_Z0 + 4.3, 56, 0, Math.PI / 2);
   // Вторая дверь 56" на западной стене Tool Room (DZ0 = 4.3"..60.3")
   doorArc(TR_X0, TR_Z0 + 4.3, 56, 0, Math.PI / 2);
-  // Lunch Room: кухонная столешница, холодильник, микроволновка, стол и стулья
-  box(fixed, M(1655), 0, M(605), 2.6, 0.88, 0.65, furn);
-  box(fixed, M(1630), 0.88, M(605), 0.56, 0.34, 0.42, mat('#334155', 'matte'));
-  box(fixed, M(1722), 0, M(608), 0.78, 1.85, 0.76, fixt);
-  box(fixed, M(1668), 0, M(735), 1.9, 0.74, 1.0, desk);
-  for (const [cx, cz] of [[1648, 705], [1688, 705], [1648, 765], [1688, 765]]) {
-    box(fixed, M(cx), 0, M(cz), 0.42, 0.45, 0.42, mat('#475569', 'matte'));
-  }
+  // Lunch Room (стол, холодильник и столешница теперь редактируемые объекты в data.js)
   label('LUNCH ROOM', 1668, 815, 0.38);
 
   // Tool Room 1:1 из toolroom-3d-demo (Xicang Smart Tool Room: 13 шкафов + укороченный остров + угловая колонна)
@@ -425,7 +339,6 @@ export function buildBuilding(scene) {
   part(1825, 583, 1831, 635); part(1825, 671, 1831, 805); part(1825, 841, 1831, 995); part(1825, 1031, 1831, 1127.9);
   doorArc(1825, 635, 34, Math.PI / 2, Math.PI); doorArc(1825, 805, 34, Math.PI / 2, Math.PI); doorArc(1825, 995, 34, Math.PI / 2, Math.PI);
   for (const [oy, nm] of [[675, 'OFFICE'], [860, 'OFFICE'], [1045, 'OFFICE']]) {
-    box(fixed, M(1900), 0, M(oy), 0.75, 0.74, 1.5, desk);
     label(nm, 1882, oy + 40, 0.34);
   }
   // Окна вдоль восточной наружной стены офиса

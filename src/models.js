@@ -705,8 +705,118 @@ function manual(s) {
   return k.done();
 }
 
+function recDesk() {
+  const k = new Kit(), wood = mat('#b6895b', 'matte'), dk = mat('#262b33', 'matte'), ch = mat('#1f2937', 'matte');
+  // Основная стойка вдоль Z (лицом на +X), боковое крыло уходит на -X у южного края (+Z)
+  k.box(0.61, 0, 0, 0.71, 0.76, 2.28, wood);
+  k.box(0.91, 0.76, 0, 0.15, 0.3, 2.28, dk);
+  k.box(0.91, 1.06, 0, 0.3, 0.04, 2.34, wood);
+  k.box(-0.38, 0, 0.79, 1.37, 0.76, 0.71, wood);
+  // Монитор, клавиатура, диспенсер берушей, табличка EMPLOYEES ONLY и офисное кресло
+  k.box(0.61, 0.76, -0.23, 0.04, 0.34, 0.56, dk);
+  k.box(0.57, 0.8, -0.23, 0.015, 0.27, 0.5, mat('#38bdf8', 'glow'));
+  k.box(0.36, 0.76, -0.23, 0.15, 0.025, 0.44, dk);
+  k.box(0.91, 1.1, 0.71, 0.14, 0.24, 0.16, mat('#bae6fd', 'clear'));
+  k.box(0.91, 1.1, -0.78, 0.03, 0.12, 0.32, mat('#dc2626', 'matte'));
+  k.box(-0.15, 0, -0.23, 0.48, 0.46, 0.48, ch);
+  k.box(-0.35, 0.46, -0.23, 0.08, 0.54, 0.46, ch);
+  return k.done();
+}
+
+function xmasTree() {
+  const k = new Kit(), tr = mat('#166534', 'matte'), red = mat('#dc2626', 'matte'), gold = mat('#facc15', 'matte');
+  k.box(0, 0, 0, 0.36, 0.12, 0.36, mat('#5c3a21', 'matte'));
+  for (let i = 0; i < 4; i++) k.add(new THREE.ConeGeometry(0.56 - i * 0.11, 0.62, 10), tr, 0, 0.45 + i * 0.42, 0);
+  k.add(new THREE.OctahedronGeometry(0.11, 0), gold, 0, 2.08, 0);
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.85, r = 0.4 - (i % 3) * 0.1;
+    k.add(new THREE.SphereGeometry(0.045, 6, 6), i % 2 ? red : gold, Math.cos(a) * r, 0.55 + (i % 4) * 0.32, Math.sin(a) * r);
+  }
+  return k.done();
+}
+
+function santaFig() {
+  const k = new Kit(), red = mat('#dc2626', 'matte');
+  k.box(0, 0, 0, 0.28, 0.58, 0.24, red);
+  k.box(0, 0.58, 0, 0.18, 0.18, 0.18, mat('#f1c8a5', 'matte'));
+  k.box(0, 0.56, 0.08, 0.16, 0.14, 0.06, mat('#f8fafc', 'matte'));
+  k.add(new THREE.ConeGeometry(0.11, 0.24, 8), red, 0, 0.86, 0);
+  return k.done();
+}
+
+function displayCab() {
+  const k = new Kit(), dk = mat('#262b33', 'matte'), gl = mat('#e0f2fe', 'clear'), ch = mat('#cbd5e1', 'matte');
+  k.box(0, 0, 0, 0.94, 0.14, 0.44, dk); k.box(0, 1.88, 0, 0.94, 0.08, 0.44, dk);
+  k.box(0, 0.14, 0, 0.9, 1.74, 0.4, gl);
+  for (let i = 0; i < 4; i++) {
+    const sy = 0.48 + i * 0.36;
+    k.box(0, sy, 0, 0.86, 0.02, 0.36, mat('#bae6fd', 'clear'));
+    for (let j = -1; j <= 1; j++) k.cyl(j * 0.24, sy + 0.02, 0, 0.065, 0.14, ch, { seg: 10 });
+  }
+  return k.done();
+}
+
+function grandClock() {
+  const k = new Kit();
+  k.box(0, 0, 0, 0.48, 2.02, 0.34, mat('#5c3a21', 'matte'));
+  k.box(0, 1.48, 0.17, 0.34, 0.34, 0.03, mat('#f8fafc', 'matte'));
+  k.box(0, 0.72, 0.17, 0.06, 0.55, 0.03, mat('#facc15', 'matte'));
+  return k.done();
+}
+
+function officePrinter() {
+  const k = new Kit();
+  k.box(0, 0, 0, 0.64, 1.08, 0.7, mat('#f8fafc', 'matte'));
+  k.box(0, 0.78, 0, 0.66, 0.16, 0.72, mat('#262b33', 'matte'));
+  return k.done();
+}
+
+function fmwBanner() {
+  const k = new Kit();
+  k.box(0, 0, 0, 0.22, 0.08, 0.84, mat('#cbd5e1', 'matte'));
+  k.box(0, 0.08, 0, 0.03, 1.9, 0.82, mat('#0f172a', 'matte'));
+  k.box(0.018, 1.66, 0, 0.01, 0.3, 0.8, mat('#dc2626', 'matte'));
+  k.text('FMW', 0.026, 1.81, 0, 0.18, { color: '#fff', rot: [0, Math.PI / 2, 0] });
+  return k.done();
+}
+
+function visChair() {
+  const k = new Kit(), ch = mat('#1f2937', 'matte');
+  k.box(0, 0, 0, 0.56, 0.44, 0.54, ch);
+  k.box(0, 0.44, -0.22, 0.54, 0.52, 0.09, ch);
+  return k.done();
+}
+
+function officeDesk(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  k.box(0, 0, 0, w, 0.74, d, mat('#c7a47c', 'matte'));
+  return k.done();
+}
+
+function lunchTable() {
+  const k = new Kit(), ch = mat('#475569', 'matte');
+  k.box(0, 0, 0, 1.9, 0.74, 1.0, mat('#c7a47c', 'matte'));
+  for (const [cx, cz] of [[-0.5, -0.76], [0.5, -0.76], [-0.5, 0.76], [0.5, 0.76]]) k.box(cx, 0, cz, 0.42, 0.45, 0.42, ch);
+  return k.done();
+}
+
+function lunchFridge() {
+  const k = new Kit();
+  k.box(0, 0, 0, 0.76, 1.85, 0.74, mat('#f8fafc', 'matte'));
+  k.box(0, 1.25, 0.375, 0.74, 0.02, 0.015, mat('#94a3b8', 'matte'));
+  return k.done();
+}
+
+function lunchCounter(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  k.box(0, 0, 0, w, 0.88, d, mat('#cbd5e1', 'matte'));
+  k.box(-w * 0.2, 0.88, 0, 0.56, 0.34, 0.42, mat('#334155', 'matte'));
+  return k.done();
+}
+
 const BUILD = {
   lathe, mori, lynx300, feeler, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
+  recDesk, xmasTree, santaFig, displayCab, grandClock, officePrinter, fmwBanner, visChair, officeDesk, lunchTable, lunchFridge, lunchCounter,
   hwacheon: () => decode(MESH.hwacheon, cad('paint')),
 };
 

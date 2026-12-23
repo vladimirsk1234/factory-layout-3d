@@ -101,6 +101,24 @@ const RAW = [
   { id: 'tt4', eq: 1, name: 'Tools Table 4', model: 'Tool table', type: 'Table', build: 'bench', w: 2125, d: 498, h: 1000, at: [1302.6, 1118, 180], conf: 'layout', src: [] },
   { id: 'tt5', eq: 1, name: 'Tools Table 5', model: 'Tool table', type: 'Table', build: 'bench', w: 2125, d: 498, h: 1000, at: [1386.6, 1118, 180], conf: 'layout', src: [] },
   { id: 'granite', eq: 1, name: 'Granite Table', model: 'Granite table', type: 'Inspection', build: 'granite', w: 908, d: 611, h: 900, at: [1504, 842, -90], conf: 'layout', src: [] },
+
+  // Редактируемая мебель офисов, приёмной и Lunch Room
+  { id: 'rec_desk', off: 1, dup: 1, name: 'Reception Desk', model: 'L-shaped reception counter & chair', type: 'Reception', build: 'recDesk', w: 2120, d: 2280, h: 1120, rects: [[0.25, -1.14, 1.06, 1.14], [-1.06, 0.43, 0.25, 1.14]], at: [1704, 527, 0], raw: 1, conf: 'layout', src: [] },
+  { id: 'xmas_tree', off: 1, dup: 1, name: 'Christmas Tree', model: 'Decorated Christmas tree', type: 'Reception', build: 'xmasTree', w: 1000, d: 1000, h: 2150, at: [1918, 440, 0], conf: 'layout', src: [] },
+  { id: 'santa', off: 1, dup: 1, name: 'Santa Figure', model: 'Standing Santa figure', type: 'Reception', build: 'santaFig', w: 360, d: 360, h: 1000, at: [1890, 442, 0], conf: 'layout', src: [] },
+  { id: 'display_cab', off: 1, dup: 1, name: 'Display Cabinet', model: 'Glass showcase with machined parts', type: 'Reception', build: 'displayCab', w: 940, d: 440, h: 1960, at: [1620, 408, 0], conf: 'layout', src: [] },
+  { id: 'grand_clock', off: 1, dup: 1, name: 'Grandfather Clock', model: 'Wooden floor clock', type: 'Reception', build: 'grandClock', w: 480, d: 340, h: 2020, at: [1656, 407, 0], conf: 'layout', src: [] },
+  { id: 'office_printer', off: 1, dup: 1, name: 'Office Printer', model: 'Multifunction copier / printer', type: 'Reception', build: 'officePrinter', w: 660, d: 700, h: 1080, at: [1610, 456, 0], conf: 'layout', src: [] },
+  { id: 'fmw_banner', off: 1, dup: 1, name: 'FMW Banner', model: 'Retractable roll-up banner', type: 'Reception', build: 'fmwBanner', w: 240, d: 840, h: 2000, at: [1606, 496, 0], conf: 'layout', src: [] },
+  { id: 'vis_chair1', off: 1, dup: 1, name: 'Visitor Chair 1', model: 'Black visitor office chair', type: 'Reception', build: 'visChair', w: 580, d: 580, h: 960, at: [1832, 434, 0], conf: 'layout', src: [] },
+  { id: 'vis_chair2', off: 1, dup: 1, name: 'Visitor Chair 2', model: 'Black visitor office chair', type: 'Reception', build: 'visChair', w: 580, d: 580, h: 960, at: [1866, 434, 0], conf: 'layout', src: [] },
+  { id: 'off_desk1', off: 1, dup: 1, name: 'Office Desk 1', model: 'NE office desk', type: 'Office', build: 'officeDesk', w: 1400, d: 750, h: 740, at: [1880, 130, 0], conf: 'layout', src: [] },
+  { id: 'off_desk2', off: 1, dup: 1, name: 'Office Desk 2', model: 'East office desk', type: 'Office', build: 'officeDesk', w: 750, d: 1500, h: 740, at: [1900, 675, 0], conf: 'layout', src: [] },
+  { id: 'off_desk3', off: 1, dup: 1, name: 'Office Desk 3', model: 'East office desk', type: 'Office', build: 'officeDesk', w: 750, d: 1500, h: 740, at: [1900, 860, 0], conf: 'layout', src: [] },
+  { id: 'off_desk4', off: 1, dup: 1, name: 'Office Desk 4', model: 'East office desk', type: 'Office', build: 'officeDesk', w: 750, d: 1500, h: 740, at: [1900, 1045, 0], conf: 'layout', src: [] },
+  { id: 'lunch_table', off: 1, dup: 1, name: 'Lunch Table', model: 'Lunch room dining table & chairs', type: 'Lunch Room', build: 'lunchTable', w: 1900, d: 1700, h: 760, at: [1668, 735, 0], conf: 'layout', src: [] },
+  { id: 'lunch_fridge', off: 1, dup: 1, name: 'Lunch Fridge', model: 'Lunch room refrigerator', type: 'Lunch Room', build: 'lunchFridge', w: 760, d: 740, h: 1850, at: [1718, 610, 0], conf: 'layout', src: [] },
+  { id: 'lunch_counter', off: 1, dup: 1, name: 'Lunch Counter', model: 'Kitchen counter & microwave', type: 'Lunch Room', build: 'lunchCounter', w: 2400, d: 650, h: 1220, at: [1646, 608, 0], conf: 'layout', src: [] },
 ];
 
 export const STRUCT = {
