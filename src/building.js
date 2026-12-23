@@ -18,12 +18,50 @@ function floorTexture() {
 }
 
 function slabTexture(sl) {
-  const w = sl.r[2] - sl.r[0], h = sl.r[3] - sl.r[1], c = document.createElement('canvas'), k = 1024 / Math.max(w, h);
-  c.width = w * k; c.height = h * k; const g = c.getContext('2d'), W = c.width, H = c.height;
-  g.fillStyle = 'rgba(254,226,226,.55)'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(220,38,38,.28)'; g.lineWidth = 12;
-  for (let x = -H; x < W; x += 52) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
-  g.strokeStyle = '#dc2626'; g.lineWidth = 14; g.setLineDash([46, 26]); g.strokeRect(9, 9, W - 18, H - 18);
+  const w = sl.r[2] - sl.r[0], h = sl.r[3] - sl.r[1], c = document.createElement('canvas'), k = 1536 / Math.max(w, h);
+  c.width = Math.round(w * k); c.height = Math.round(h * k); const g = c.getContext('2d'), W = c.width, H = c.height;
+  g.fillStyle = 'rgba(254,226,226,.6)'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(220,38,38,.26)'; g.lineWidth = 14;
+  for (let x = -H; x < W; x += 68) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
+  g.strokeStyle = '#dc2626'; g.lineWidth = 18; g.setLineDash([56, 30]); g.strokeRect(10, 10, W - 20, H - 20);
+  if (sl.trench) {
+    const tw = (sl.trench[0] / 25.4) * k, th = (sl.trench[1] / 25.4) * k, tx = (W - tw) / 2, ty = (H - th) / 2;
+    g.fillStyle = 'rgba(185,28,28,.12)'; g.fillRect(tx, ty, tw, th);
+    g.strokeStyle = '#991b1b'; g.lineWidth = 12; g.setLineDash([32, 18]); g.strokeRect(tx, ty, tw, th);
+  }
+  g.setLineDash([]);
+  const pill = (lines, cx, cy, fs, rot = 0) => {
+    g.save(); g.translate(cx, cy); if (rot) g.rotate(rot);
+    const padX = fs * 0.55, padY = fs * 0.35, lh = fs * 1.24;
+    let mw = 0;
+    lines.forEach((s, i) => { g.font = `${i ? 700 : 800} ${i === 2 ? Math.round(fs * 0.78) : fs}px Arial, sans-serif`; mw = Math.max(mw, g.measureText(s).width); });
+    const bw = mw + padX * 2, bh = lines.length * lh + padY * 1.4;
+    g.fillStyle = 'rgba(255,255,255,.93)'; g.strokeStyle = '#b91c1c'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 14); g.fill(); g.stroke();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((s, i) => {
+      g.font = `${i ? 700 : 800} ${i === 2 ? Math.round(fs * 0.78) : fs}px Arial, sans-serif`;
+      g.fillStyle = i === 0 ? '#991b1b' : '#1e293b';
+      g.fillText(s, 0, -bh / 2 + padY * 0.7 + (i + 0.5) * lh);
+    });
+    g.restore();
+  };
+  const fs = Math.round(Math.min(W, H) * 0.052);
+  pill([sl.wx], W / 2, 56, fs);
+  pill([sl.wy], 56, H / 2, fs, -Math.PI / 2);
+  if (sl.trench) pill(['TRENCH 4,300 × 2,490 mm (169.3″ × 98.0″)'], W / 2, Math.round(H * 0.2), Math.round(fs * 0.9));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+function slabBanner(sl) {
+  const c = document.createElement('canvas'); c.width = 1400; c.height = 240;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.strokeStyle = '#dc2626'; g.lineWidth = 10;
+  g.beginPath(); g.roundRect(10, 10, 1380, 220, 24); g.fill(); g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '800 50px Arial, sans-serif'; g.fillStyle = '#991b1b'; g.fillText(`${sl.t}  ·  ${sl.dim}`, 700, 82);
+  g.font = '700 40px Arial, sans-serif'; g.fillStyle = '#1e293b'; g.fillText(sl.sub, 700, 162);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -92,7 +130,12 @@ export function buildBuilding(scene) {
   for (const w of walls) { w.full = bake(w.full); w.low = bake(w.low); scene.add(w.full, w.low); }
 
   const slabs = {};
-  for (const sl of STRUCT.slabs) slabs[sl.of] = plane(sl.r, 0.012, new THREE.MeshBasicMaterial({ map: slabTexture(sl), transparent: true }));
+  for (const sl of STRUCT.slabs) {
+    slabs[sl.of] = plane(sl.r, 0.012, new THREE.MeshBasicMaterial({ map: slabTexture(sl), transparent: true }));
+    const bw = M(sl.r[2] - sl.r[0]), bh = bw * (240 / 1400);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: slabBanner(sl), transparent: true }));
+    b.rotation.x = -Math.PI / 2; b.position.set(M(sl.r[0] + sl.r[2]) / 2, 0.014, M(sl.r[3]) + bh / 2 + 0.08); scene.add(b);
+  }
   const { t, a } = textTexture('ADJACENT BAY', { color: '#5b6470' });
   const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.1 * a, 1.1), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
   bay.rotation.set(-Math.PI / 2, 0, Math.PI / 2); bay.position.set(M(1767), 0.02, M(570)); scene.add(bay);

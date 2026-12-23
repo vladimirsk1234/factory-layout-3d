@@ -67,10 +67,10 @@ const RAW = [
   { id: 'hwacheon', io: 1, name: 'VESTA-1100', model: 'Hwacheon VESTA-1100, rear conveyor', type: 'Vertical machining centre', build: 'hwacheon', w: 3524, d: 3305, h: 2953, rects: [[-1.74, -2.23, 1.53, .305], [-1.994, -.56, -1.74, -.08], [-1.51, -3, -.82, -2.23]], at: [921.2, 385.6, 180], raw: 1, conf: 'doc', src: [{ t: 'STEP VESTA-1100 with rear conveyor' }, { t: 'Hwacheon VESTA-1100 catalogue (3520×2530×2953 mm)' }] },
 
   { id: 'hermle', plan: 1, name: 'Hermle C 400 U G2 + HS flex', model: 'Hermle C 400 U GEN2 with HS flex', type: '5-axis machining centre, planned', build: 'hermle', w: 4719, d: 8661, h: 3597, rects: [[-1.88, 1.91, 1.36, 4.331], [-1.37, .11, 1.91, 1.91], [-1.62, -2.69, .76, .11], [.66, -2.89, 2.36, -.6], [-2.36, -3.2, .28, -2.69], [-2.1, -4.331, -1.08, -3.2]], at: [855.6, 633.9, 0], raw: 1, conf: 'doc', src: [{ t: 'STEP Hermle AG "C400G2 ZMT HSflex2S"' }, { t: 'Assem1.SLDASM: the same model in the shop assembly' }, { t: 'CONCRETE: 190×310″ foundation' }],
-    note: 'The STEP envelope of 5708×9687×4101 mm includes door swings and the conveyor pull-out zone. The units themselves take 4719×8661×3597 mm. Red lines on the floor are service zones.',
+    note: 'Concrete slab: 190″ × 310″ (4,826 × 7,874 mm), 409 sq ft, min 8″ (203 mm) continuous reinforced, no expansion joints, C20/25 min (~2,900 psi), max pad load 9,400 lbf, oil-proof sealed. STEP envelope 5708×9687×4101 mm includes door swings; units take 4719×8661×3597 mm.',
     ask: 'The rear units of the Hermle extend about 0.9 m past the 190×310″ foundation. Is that intended?' },
   { id: 'ibarmia', plan: 1, name: 'Ibarmia ZVH45 L3000 STAR FANUC', model: 'Ibarmia ZVH45 L3000 STAR, FANUC 31iB5', type: '5-axis machining centre, planned', build: 'ibarmia', w: 5500, d: 4062, h: 3130, rects: [[-2.75, -2.031, 2.75, 2.031], [2.75, -.81, 3.54, .39], [2.75, .39, 4.38, 2.031], [1.65, 2.031, 2.65, 2.871]], at: [671.7, 985.6, 180], raw: 1, conf: 'doc', src: [{ t: 'PCI.ZVH45-STAR-L3000: 5500×4062 mm' }, { t: 'Ibarmia manual, ch. 3: 7130×4900×3130 mm with peripherals' }],
-    note: 'Rotated 180° so the operator side faces into the shop.' },
+    note: 'Rotated 180° so the operator side faces into the shop. Concrete slab: 220″ × 140″ (5,588 × 3,556 mm), 214 sq ft, 3,600 psi min (25 N/mm² on PCI; 30 N/mm² min / 45–50 N/mm² recommended), soil bearing 1,250 psf min (60 kN/m²), flatness 0.8″ max (0–20 mm). Foundation trench (PCIM ZVH45 L3000 STAR-02): 4,300 × 2,490 mm (169.3″ × 98.0″).' },
 
   { id: 'cmm', eq: 1, name: 'CMM', model: 'Glass room: bridge CMM, granite table, MIC TRAC MT-3000', type: 'Inspection room', build: 'cmm', w: 6221, d: 3762, h: 3600, at: [1486.9, 196.5, -90], ls: [6221, 3762], conf: 'layout', src: S.cmm,
     ask: 'Which Hexagon CMM model is it, and how tall is the room? The heights of 3.6 and 2.7 m are estimated from photos.' },
@@ -121,8 +121,8 @@ export const STRUCT = {
   rails: [[182, 1096, 1450, 1106], [682, 560, 1450, 570]], bridge: 1210, railH: 5.0,
   doors: [[660, 254, 671.8, 299]],
   slabs: [
-    { r: [762, 497.9, 952, 807.9], of: 'hermle', t: 'Hermle C 400 U G2 + HS flex', s: '190″ × 310″' },
-    { r: [561.7, 915.6, 781.7, 1055.6], of: 'ibarmia', t: 'Ibarmia ZVH45 L3000 STAR', s: '220″ × 140″' },
+    { r: [762, 497.9, 952, 807.9], of: 'hermle', t: 'CONCRETE SLAB · HERMLE', dim: '190″ × 310″ (4,826 × 7,874 mm)', wx: '190″ (4,826 mm)', wy: '310″ (7,874 mm)', sub: '409 sq ft · min 8″ thick · C20/25 (~2,900 psi)' },
+    { r: [561.7, 915.6, 781.7, 1055.6], of: 'ibarmia', t: 'CONCRETE SLAB · IBARMIA', dim: '220″ × 140″ (5,588 × 3,556 mm)', wx: '220″ (5,588 mm)', wy: '140″ (3,556 mm)', sub: '214 sq ft · 3,600 psi · trench 4,300 × 2,490 mm', trench: [4300, 2490] },
   ],
   bay: [1591, 12.1, 1943.7, 1127.9],
 };
