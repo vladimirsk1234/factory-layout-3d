@@ -67,7 +67,7 @@ function slabBanner(sl) {
 }
 
 export function buildBuilding(scene) {
-  const M = (v) => v * IN, walls = [], fixed = new THREE.Group();
+  const M = (v) => v * IN, walls = [], fixed = new THREE.Group(), staticObs = [];
   const plane = (r, y, m) => {
     const w = M(r[2] - r[0]), h = M(r[3] - r[1]), g = new THREE.PlaneGeometry(w, h); g.rotateX(-Math.PI / 2);
     const x = M(r[0]) + w / 2, z = M(r[1]) + h / 2, p = g.attributes.position, uv = g.attributes.uv;
@@ -151,6 +151,7 @@ export function buildBuilding(scene) {
   const part = (x0, y0, x1, y1, h = 2.4) => {
     const w = M(x1 - x0), d = M(y1 - y0), x = M(x0 + x1) / 2, z = M(y0 + y1) / 2;
     box(fixed, x, 0, z, w, h, d, pWall); box(fixed, x, h, z, w + 0.01, 0.05, d + 0.01, pCap);
+    staticObs.push([M(x0), M(y0), M(x1), M(y1)]);
   };
   const stairs = (x0, y0, x1, y1, dir) => {
     const n = 10, horiz = dir === 'x';
@@ -201,45 +202,92 @@ export function buildBuilding(scene) {
   doorArc(1943.7, 470, 36, Math.PI / 2, Math.PI);
   label('RECEPTION AREA', 1765, 445, 0.42);
 
-  // 3) Южная часть: Lunch Room, Tool Room (бывшая QC Room), коридор, 3 офиса по восточной стене
-  part(1591, 583, 1765, 589); part(1591, 835, 1765, 841);
-  part(1759, 583, 1765, 650); part(1759, 686, 1765, 880); part(1759, 916, 1765, 1127.9);
-  doorArc(1765, 650, 34, 0, Math.PI / 2); doorArc(1765, 880, 34, 0, Math.PI / 2);
+  // 3) Южная часть: Lunch Room (y = 583..863.3), Tool Room (153.6" × 264.6", x = 1591..1744.6, y = 863.3..1127.9), коридор, 3 офиса
+  const TR_X0 = 1591, TR_W = 153.6, TR_X1 = TR_X0 + TR_W, TR_L = 264.6, TR_Z1 = 1127.9, TR_Z0 = TR_Z1 - TR_L;
+  part(1591, 583, TR_X1, 589); part(1591, TR_Z0 - 6, TR_X1, TR_Z0);
+  part(TR_X1 - 6, 583, TR_X1, 650); part(TR_X1 - 6, 686, TR_X1, TR_Z0 + 4.3);
+  part(TR_X1 - 6, TR_Z0 + 60.3, TR_X1, TR_Z1);
+  doorArc(TR_X1, 650, 34, 0, Math.PI / 2); doorArc(TR_X1, TR_Z0 + 4.3, 56, 0, Math.PI / 2);
+  // Вторая дверь 56" на западной стене Tool Room (DZ0 = 4.3"..60.3")
+  doorArc(TR_X0, TR_Z0 + 4.3, 56, 0, Math.PI / 2);
   // Lunch Room: кухонная столешница, холодильник, микроволновка, стол и стулья
-  box(fixed, M(1660), 0, M(605), 2.8, 0.88, 0.65, furn);
-  box(fixed, M(1635), 0.88, M(605), 0.56, 0.34, 0.42, mat('#334155', 'matte'));
-  box(fixed, M(1735), 0, M(608), 0.78, 1.85, 0.76, fixt);
-  box(fixed, M(1675), 0, M(725), 1.9, 0.74, 1.0, desk);
-  for (const [cx, cz] of [[1655, 695], [1695, 695], [1655, 755], [1695, 755]]) {
+  box(fixed, M(1655), 0, M(605), 2.6, 0.88, 0.65, furn);
+  box(fixed, M(1630), 0.88, M(605), 0.56, 0.34, 0.42, mat('#334155', 'matte'));
+  box(fixed, M(1722), 0, M(608), 0.78, 1.85, 0.76, fixt);
+  box(fixed, M(1668), 0, M(735), 1.9, 0.74, 1.0, desk);
+  for (const [cx, cz] of [[1648, 705], [1688, 705], [1648, 765], [1688, 765]]) {
     box(fixed, M(cx), 0, M(cz), 0.42, 0.45, 0.42, mat('#475569', 'matte'));
   }
-  label('LUNCH ROOM', 1678, 795, 0.38);
-  // Tool Room (по правке Владимира вместо QC Room): интерьер в стиле Toolroom 3D
-  plane([1591, 841, 1759, 1127.9], 0.006, new THREE.MeshLambertMaterial({ color: '#dce3ec' }));
-  const trBlue = mat('#1e5296', 'matte'), trDark = mat('#334155', 'matte'), trTop = mat('#d4b07c', 'matte'), trSteel = mat('#cbd5e1', 'matte');
-  // Западный ряд: 4 синие инструментальные тумбы с выдвижными ящиками + столешница
-  for (let i = 0; i < 4; i++) {
-    const cz = M(875 + i * 54);
-    box(fixed, M(1612), 0, cz, 0.72, 0.9, 1.25, trBlue);
-    box(fixed, M(1612), 0.9, cz, 0.78, 0.05, 1.32, trTop);
-    for (let j = 0; j < 5; j++) box(fixed, M(1612) + 0.37, 0.14 + j * 0.15, cz, 0.02, 0.025, 1.05, trSteel);
+  label('LUNCH ROOM', 1668, 815, 0.38);
+
+  // Tool Room 1:1 из toolroom-3d-demo (Xicang Smart Tool Room: 13 шкафов + укороченный остров + угловая колонна)
+  plane([TR_X0, TR_Z0, TR_X1, TR_Z1], 0.006, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
+  const trBlue = mat('#1d6fe0', 'matte'), trDark = mat('#2c323a', 'matte'), trTop = mat('#d4b07c', 'matte'), trSteel = mat('#d8dde4', 'matte');
+  const trSeam = mat('#94a3b8', 'matte'), trBack = mat('#1e293b', 'matte'), trGl = mat('#bae6fd', 'matte');
+  const ACCENT = { A: mat('#1d6fe0', 'matte'), B: mat('#0f9d68', 'matte'), C: mat('#d97706', 'matte'), G36: mat('#b45309', 'matte'), G1005: mat('#0e7490', 'matte'), G1002: mat('#0e7490', 'matte') };
+  const trBox = (lx, y, lz, w, h, d, m) => box(fixed, M(TR_X0) + lx, y, M(TR_Z0) + lz, w, h, d, m);
+  // Угловая колонна COL (0..11.8" × 245.3..264.6")
+  trBox(M(5.9), 0, M((245.3 + TR_L) / 2), M(11.8), 2.4, M(TR_L - 245.3), mat('#64748b', 'matte'));
+  // Укороченный остров ISL (x: 67.60..153.6", z: 60.316..87.316", h: 49.0")
+  const islW = M(TR_W - 67.6), islD = M(27.0), islH = M(49.0), islX = M(67.6) + islW / 2, islZ = M(60.316) + islD / 2;
+  trBox(islX, 0, islZ, islW, islH - 0.05, islD, mat('#334155', 'matte'));
+  trBox(islX, islH - 0.05, islZ, islW + 0.03, 0.05, islD + 0.03, trTop);
+  label('SHORTENED ISLAND (86″×27″)', TR_X0 + 110.6, TR_Z0 + 73.8, 0.22, '#1e3a8a');
+
+  // Сборка одного шкафа Xicang с точной детализацией фасада (wall: W=+X, E=-X, S=-Z, N=+Z)
+  function addXicang(wall, startIn, cfg) {
+    const isGCT = cfg === 'A' || cfg === 'B' || cfg === 'C', is36 = cfg === 'G36';
+    const w = isGCT ? 0.74 : is36 ? 0.88 : 1.08;
+    const d = isGCT ? 0.7 : cfg === 'G1002' ? 0.28 : 0.525;
+    const h = 1.95;
+    let cx = 0, cz = 0, rot = 0;
+    if (wall === 'W') { cx = d / 2; cz = M(startIn) + w / 2; rot = Math.PI / 2; }
+    else if (wall === 'E') { cx = M(TR_W) - d / 2; cz = M(startIn) + w / 2; rot = -Math.PI / 2; }
+    else if (wall === 'S') { cx = M(startIn) + w / 2; cz = M(TR_L) - d / 2; rot = Math.PI; }
+    else { cx = M(startIn) + w / 2; cz = d / 2; rot = 0; }
+
+    const g = new THREE.Group();
+    g.position.set(M(TR_X0) + cx, 0, M(TR_Z0) + cz); g.rotation.y = rot;
+    // Корпус, цоколь 80 мм и цветная верхняя шапка
+    box(g, 0, 0, 0, w - 0.01, 0.08, d - 0.01, trDark);
+    box(g, 0, 0.08, 0, w - 0.008, h - 0.16, d - 0.008, trSteel);
+    box(g, 0, h - 0.08, 0, w - 0.006, 0.08, d - 0.006, ACCENT[cfg]);
+    const fz = d / 2;
+    if (isGCT) {
+      // 15 ящиков (80..1480 мм) с ручками + 3 верхние ячейки (1480..1850 мм)
+      const dh = 1.4 / 15;
+      for (let i = 0; i < 15; i++) {
+        const y = 0.08 + i * dh;
+        box(g, 0, y + 0.008, fz + 0.002, w - 0.05, 0.008, 0.006, trSeam);
+        box(g, 0, y + dh * 0.45, fz + 0.006, w * 0.42, 0.016, 0.014, trDark);
+      }
+      for (let i = -1; i <= 1; i++) {
+        const ox = i * 0.225;
+        box(g, ox, 1.49, fz + 0.003, 0.2, 0.35, 0.01, trBack);
+        box(g, ox, 1.51, fz + 0.009, 0.17, 0.31, 0.006, trGl);
+      }
+    } else {
+      // Сетка открытых ячеек: 4×9 для G36, 10×10 для G100
+      const cols = is36 ? 4 : 10, rows = is36 ? 9 : 10;
+      const cw = (w - 0.06) / cols, ch = (h - 0.2) / rows;
+      box(g, 0, 0.09, fz + 0.002, w - 0.05, h - 0.19, 0.008, trBack);
+      for (let c = 0; c <= cols; c++) box(g, -(w - 0.06) / 2 + c * cw, 0.09, fz + 0.008, 0.012, h - 0.19, 0.012, trSteel);
+      for (let r = 0; r <= rows; r++) box(g, 0, 0.09 + r * ch, fz + 0.008, w - 0.05, 0.012, 0.012, trSteel);
+    }
+    fixed.add(g);
   }
-  // Южный ряд: стойки для оправок + пресеттер инструмента
-  box(fixed, M(1655), 0, M(1108), 1.8, 0.92, 0.68, trDark); box(fixed, M(1655), 0.92, M(1108), 1.86, 0.05, 0.72, trTop);
-  for (let i = 0; i < 6; i++) box(fixed, M(1625 + i * 11), 0.97, M(1108), 0.07, 0.18, 0.07, trSteel);
-  // Пресеттер инструмента (колонна + экран)
-  box(fixed, M(1715), 0, M(1108), 0.75, 0.9, 0.65, trBlue);
-  box(fixed, M(1715), 0.9, M(1112), 0.14, 0.75, 0.14, trDark);
-  box(fixed, M(1725), 1.35, M(1106), 0.32, 0.24, 0.06, mat('#2563eb', 'glow'));
-  // Восточный ряд: высокие шкафы хранения оснастки
-  for (let i = 0; i < 3; i++) {
-    const cz = M(950 + i * 52);
-    box(fixed, M(1742), 0, cz, 0.62, 1.95, 1.2, i === 1 ? trDark : trBlue);
-    box(fixed, M(1742) - 0.32, 0.95, cz, 0.02, 0.35, 0.04, trSteel);
-  }
-  // Центральный сборочный островной верстак
-  box(fixed, M(1678), 0, M(985), 1.15, 0.88, 2.0, trDark); box(fixed, M(1678), 0.88, M(985), 1.24, 0.06, 2.1, trTop);
-  label('TOOL ROOM', 1678, 868, 0.38, '#1e3a8a');
+  const GCT_W = 740 / 25.4, GCT_D = 700 / 25.4, G36_W = 880 / 25.4, G100_W = 1080 / 25.4, D500 = 525 / 25.4;
+  // West wall: 5 × XC-GCT480 ["B","B","C","C","B"]
+  ['B', 'B', 'C', 'C', 'B'].forEach((c, i) => addXicang('W', TR_L - D500 - 5 * GCT_W + i * GCT_W, c));
+  // East wall: 3 × XC-GCT480 ["A","A","A"]
+  ['A', 'A', 'A'].forEach((c, i) => addXicang('E', 125.2 + i * GCT_W, c));
+  // South wall: ["G36", "G1005", "G36"]
+  let sx = GCT_D;
+  for (const [c, sw] of [['G36', G36_W], ['G1005', G100_W], ['G36', G36_W]]) { addXicang('S', sx, c); sx += sw; }
+  // North wall: ["G1002", "G1002"]
+  const nx0 = (TR_W - 2 * G100_W) / 2;
+  addXicang('N', nx0, 'G1002'); addXicang('N', nx0 + G100_W, 'G1002');
+  label('TOOL ROOM', TR_X0 + TR_W / 2, TR_Z0 + 150, 0.38, '#1e3a8a');
   // 3 офиса вдоль восточной стены (x = 1825..1943.7)
   part(1825, 583, 1943.7, 589); part(1825, 765, 1943.7, 771); part(1825, 955, 1943.7, 961);
   part(1825, 583, 1831, 635); part(1825, 671, 1831, 805); part(1825, 841, 1831, 995); part(1825, 1031, 1831, 1127.9);
@@ -260,16 +308,19 @@ export function buildBuilding(scene) {
     box(fixed, x, 0, zSouth, 1.1, 0.92, 0.62, trBlue);
     box(fixed, x, 0.92, zSouth, 1.14, 0.04, 0.66, trTop);
     for (let j = 0; j < 5; j++) box(fixed, x, 0.14 + j * 0.15, zSouth - 0.315, 0.92, 0.025, 0.02, trSteel);
+    staticObs.push([x - 0.58, zSouth - 0.34, x + 0.58, zSouth + 0.34]);
   };
   const addYellowCab = (xIn) => {
     const x = M(xIn);
     box(fixed, x, 0, zSouth, 1.05, 1.65, 0.56, yelCab);
     box(fixed, x, 1.15, zSouth - 0.285, 0.72, 0.14, 0.015, binRed);
     box(fixed, x, 0.85, zSouth - 0.285, 0.04, 0.22, 0.03, trDark);
+    staticObs.push([x - 0.54, zSouth - 0.3, x + 0.54, zSouth + 0.3]);
   };
   const addDrum = (xIn, m) => {
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.88, 14), m);
     c.position.set(M(xIn), 0.44, zSouth); c.receiveShadow = true; fixed.add(c);
+    staticObs.push([M(xIn) - 0.3, zSouth - 0.3, M(xIn) + 0.3, zSouth + 0.3]);
   };
   const addBinRack = (xIn) => {
     const x = M(xIn);
@@ -277,6 +328,7 @@ export function buildBuilding(scene) {
     for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) {
       box(fixed, x + c * 0.36, 0.2 + r * 0.34, zSouth - 0.06, 0.28, 0.22, 0.38, (r + c) % 2 ? trBlue : yelCab);
     }
+    staticObs.push([x - 0.64, zSouth - 0.28, x + 0.64, zSouth + 0.28]);
   };
   // 1) Между PUMA 300 и Ibarmia
   addYellowCab(408); addDrawerCab(456); addDrum(496, drumBlue); addDrum(522, drumTeal);
@@ -324,14 +376,24 @@ export function buildBuilding(scene) {
 
   const slabs = {};
   for (const sl of STRUCT.slabs) {
-    slabs[sl.of] = plane(sl.r, 0.012, new THREE.MeshBasicMaterial({ map: slabTexture(sl), transparent: true }));
-    const bw = M(sl.r[2] - sl.r[0]), bh = bw * (240 / 1400);
+    const it = STRUCT.slabs && sl;
+    const w = M(sl.r[2] - sl.r[0]), h = M(sl.r[3] - sl.r[1]), scx = M((sl.r[0] + sl.r[2]) / 2), scz = M((sl.r[1] + sl.r[3]) / 2);
+    const pivot = new THREE.Group();
+    const g = new THREE.PlaneGeometry(w, h); g.rotateX(-Math.PI / 2);
+    const pad = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: slabTexture(sl), transparent: true }));
+    const bw = w, bh = bw * (240 / 1400);
     const b = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: slabBanner(sl), transparent: true }));
-    b.rotation.x = -Math.PI / 2; b.position.set(M(sl.r[0] + sl.r[2]) / 2, 0.014, M(sl.r[3]) + bh / 2 + 0.08); scene.add(b);
+    b.rotation.x = -Math.PI / 2; b.position.set(0, 0.002, h / 2 + bh / 2 + 0.08);
+    const inner = new THREE.Group(); inner.add(pad, b);
+    inner.position.set(scx, 0.012, scz);
+    pivot.add(inner);
+    pivot.userData = { sl, inner, scx, scz, hw: w / 2, hh: h / 2, bound: false };
+    scene.add(pivot);
+    slabs[sl.of] = pivot;
   }
 
   return {
-    slabs, over,
+    slabs, over, staticObs,
     // Стены между камерой и цехом опускаются до бортика
     cutaway(cam, mode) {
       ceil.visible = mode === 'walk'; for (const f of floors) f.material = mode === 'plan' ? fp : fm;
