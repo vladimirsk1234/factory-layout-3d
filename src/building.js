@@ -39,7 +39,7 @@ export function buildBuilding(scene) {
   const map = floorTexture(), fm = new THREE.MeshStandardMaterial({ map, color: '#9aa3ad', roughness: 0.85, metalness: 0, envMapIntensity: 0.5 }), fp = new THREE.MeshBasicMaterial({ map });
   const floors = [plane([660, 0, 1591, 1140], 0, fm), plane([0, 540, 660, 1140], 0, fm)];
   plane([1591, 0, 1955.8, 1140], 0, new THREE.MeshStandardMaterial({ color: '#a9b1bb', roughness: 0.9 }));
-  const base = (r) => { const o = new THREE.Mesh(new THREE.BoxGeometry(M(r[2] - r[0]) + 0.6, 0.3, M(r[3] - r[1]) + 0.6), mat('#2a3442', 'matte')); o.position.set(M(r[0] + r[2]) / 2, -0.155, M(r[1] + r[3]) / 2); o.receiveShadow = true; scene.add(o); };
+  const base = (r) => { const o = new THREE.Mesh(new THREE.BoxGeometry(M(r[2] - r[0]) + 0.6, 0.3, M(r[3] - r[1]) + 0.6), mat('#2a3442', 'matte')); o.position.set(M(r[0] + r[2]) / 2, -0.18, M(r[1] + r[3]) / 2); o.receiveShadow = true; scene.add(o); };
   base([660, 0, 1955.8, 1140]); base([0, 540, 660, 1140]);
 
   const white = mat('#f2f2f0', 'matte'), cap = mat('#4d5259', 'matte'), red = mat('#c01f2b', 'matte'), black = mat('#17191c', 'matte');
