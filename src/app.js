@@ -6,7 +6,7 @@ import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 import { buildWorkers } from './workers.js';
 
-const KEY = 'fmw-layout-v6', SAVED = 'fmw-layout-saved-v6', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v7', SAVED = 'fmw-layout-saved-v7', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;

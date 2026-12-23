@@ -98,17 +98,16 @@ export function buildBuilding(scene) {
     }
   };
 
-  for (const [x0, y0, x1, y1, nx, nz] of STRUCT.walls) {
+  STRUCT.walls.forEach(([x0, y0, x1, y1, nx, nz], idx) => {
     const w = M(x1 - x0), d = M(y1 - y0), x = M(x0) + w / 2, z = M(y0) + d / 2, full = new THREE.Group(), low = new THREE.Group();
     box(full, x, 0, z, w, WALL_H, d, white); box(full, x, WALL_H, z, w + 0.02, 0.1, d + 0.02, cap);
-    // Красная полоса только внутри цеха (x <= 1591)
     if (x0 < 1591) {
       const sx = nx ? 0.012 : w - 0.02, sz = nz ? 0.012 : d - 0.02, px = x + nx * (w / 2 + 0.006), pz = z + nz * (d / 2 + 0.006);
       box(full, px, 1.5, pz, sx, 0.13, sz, red); box(full, px, 1.42, pz, sx, 0.08, sz, black);
     }
     box(low, x, 0, z, w, 0.35, d, white); box(low, x, 0.35, z, w + 0.02, 0.05, d + 0.02, cap);
-    walls.push({ full, low, x, z, nx, nz, hw: w / 2, hd: d / 2 });
-  }
+    walls.push({ full, low, x, z, nx, nz, hw: w / 2, hd: d / 2, interior: idx === 8 });
+  });
 
   // Стальные колонны / пилястры по осям здания (55' Shop Addition + 77'-7" Existing Shop)
   const colMat = mat('#475569', 'matte');
@@ -127,14 +126,22 @@ export function buildBuilding(scene) {
     capB.position.set(M(xIn), 1.05, M(yIn)); fixed.add(capB);
   };
   const extDoor = (wallIdx, xIn, yIn, axis, wIn = 36, swing = 1, glazed = false) => {
-    const h = M(84), w = M(wIn), dm = mat(glazed ? '#1e293b' : '#5b616a', 'matte'), exM = mat('#ef4444', 'glow');
+    const h = M(84), w = M(wIn), dm = mat(glazed ? '#1e293b' : '#475569', 'matte'), frameM = mat('#1e293b', 'matte'), kickM = mat('#cbd5e1', 'matte'), exM = mat('#ef4444', 'glow');
     if (axis === 'x') {
       box(walls[wallIdx].full, M(xIn), 0, M(yIn), w, h, 0.08, dm);
+      for (const q of [-1, 1]) box(walls[wallIdx].full, M(xIn) + q * (w / 2 + 0.03), 0, M(yIn), 0.06, h + 0.06, 0.14, frameM);
+      box(walls[wallIdx].full, M(xIn), h, M(yIn), w + 0.12, 0.07, 0.14, frameM);
+      box(walls[wallIdx].full, M(xIn), 0.02, M(yIn) + swing * 0.044, w - 0.06, 0.24, 0.012, kickM);
+      box(walls[wallIdx].full, M(xIn) + w * 0.34, 1.0, M(yIn) + swing * 0.065, 0.14, 0.03, 0.05, kickM);
       if (glazed) box(walls[wallIdx].full, M(xIn), 0.9, M(yIn) + swing * 0.045, w * 0.65, 1.05, 0.02, mat('#bae6fd', 'matte'));
       box(walls[wallIdx].full, M(xIn), h + 0.14, M(yIn) + swing * 0.06, 0.42, 0.16, 0.05, exM);
       box(fixed, M(xIn), 0.006, M(yIn), w, 0.01, 0.34, mat('#94a3b8', 'matte'));
     } else {
       box(walls[wallIdx].full, M(xIn), 0, M(yIn), 0.08, h, w, dm);
+      for (const q of [-1, 1]) box(walls[wallIdx].full, M(xIn), 0, M(yIn) + q * (w / 2 + 0.03), 0.14, h + 0.06, 0.06, frameM);
+      box(walls[wallIdx].full, M(xIn), h, M(yIn), 0.14, 0.07, w + 0.12, frameM);
+      box(walls[wallIdx].full, M(xIn) + swing * 0.044, 0.02, M(yIn), 0.012, 0.24, w - 0.06, kickM);
+      box(walls[wallIdx].full, M(xIn) + swing * 0.065, 1.0, M(yIn) + w * 0.34, 0.05, 0.03, 0.14, kickM);
       if (glazed) box(walls[wallIdx].full, M(xIn) + swing * 0.045, 0.9, M(yIn), 0.02, 1.05, w * 0.65, mat('#bae6fd', 'matte'));
       box(walls[wallIdx].full, M(xIn) + swing * 0.06, h + 0.14, M(yIn), 0.05, 0.16, 0.42, exM);
       box(fixed, M(xIn), 0.006, M(yIn), 0.34, 0.01, w, mat('#94a3b8', 'matte'));
@@ -174,9 +181,19 @@ export function buildBuilding(scene) {
   // 3) Остальные наружные двери: NE угол северной стены (1540..1576, y=0) и южный выход Stairwell (1540..1576, y=1140)
   extDoor(0, 1558, 12.1, 'x', 36, 1); doorArc(1540, 0, 36, -Math.PI / 2, 0);
   extDoor(3, 1558, 1127.9, 'x', 36, -1); doorArc(1540, 1140, 36, 0, Math.PI / 2);
-  // 4) Двери на разделительной стене цех ↔ офис (x = 1591"): Reception (387..423), Lunch Room (806..842), Tool Room 40" (869..909)
+  // 4) Двусторонние двери на разделительной стене цех ↔ офис (x = 1578.9..1591"): рама, ручки и отбойные пластины с ОБЕИХ сторон!
   for (const [y0, y1] of [[387, 423], [806, 842], [869, 909]]) {
-    extDoor(8, 1578.9, (y0 + y1) / 2, 'z', y1 - y0, -1);
+    const cy = (y0 + y1) / 2, w = M(y1 - y0), h = M(84), xMid = M(1584.95);
+    const frameM = mat('#1e293b', 'matte'), leafM = mat('#475569', 'matte'), kickM = mat('#cbd5e1', 'matte');
+    box(walls[8].full, xMid, 0, M(cy), 0.34, h, w, leafM);
+    for (const q of [-1, 1]) box(walls[8].full, xMid, 0, M(cy) + q * (w / 2 + 0.03), 0.38, h + 0.06, 0.06, frameM);
+    box(walls[8].full, xMid, h, M(cy), 0.38, 0.07, w + 0.12, frameM);
+    for (const sd of [-1, 1]) {
+      box(walls[8].full, xMid + sd * 0.175, 0.02, M(cy), 0.012, 0.24, w - 0.06, kickM);
+      box(walls[8].full, xMid + sd * 0.19, 1.0, M(cy) + w * 0.34, 0.05, 0.03, 0.14, kickM);
+    }
+    box(walls[8].full, M(1578.9) - 0.06, h + 0.14, M(cy), 0.05, 0.16, 0.42, mat('#ef4444', 'glow'));
+    box(fixed, xMid, 0.006, M(cy), 0.38, 0.01, w, mat('#94a3b8', 'matte'));
     doorArc(1578.9, y0, y1 - y0, Math.PI / 2, Math.PI);
   }
 
@@ -197,28 +214,41 @@ export function buildBuilding(scene) {
   };
 
   // Выступающие в цех помещения: Shop W/R и южная Stairwell (точные координаты из архитектурного PDF)
-  // Shop W/R: [1480, 585, 1585, 715] — кабинка унитаза в СЗ углу, писсуар на западе, раковина на востоке, дверь на юге
+  // Shop W/R: [1480, 585, 1585, 715] — унитаз у западной стены (1486) лицом на восток (+X), писсуар на западе, раковина на востоке, дверь на юге
   plane([1480, 585, 1585, 715], 0.005, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
   part(1480, 585, 1585, 591, 2.6); part(1480, 585, 1486, 715, 2.6); part(1480, 709, 1500, 715, 2.6); part(1536, 709, 1585, 715, 2.6);
-  // Кабинка унитаза в СЗ углу (1485..1545 × 590..625)
-  part(1486, 625, 1545, 628, 2.0); part(1542, 591, 1545, 610, 2.0);
-  box(fixed, M(1505), 0.36, M(598), 0.42, 0.44, 0.18, fixt);
-  box(fixed, M(1505), 0, M(610), 0.34, 0.4, 0.44, fixt);
-  box(fixed, M(1505), 0.4, M(611), 0.38, 0.04, 0.42, mat('#e2e8f0', 'matte'));
-  // Писсуар на западной стене (y ≈ 645) и раковина вдоль восточной стены (1565..1585 × 660..712)
-  box(fixed, M(1491), 0.65, M(645), 0.24, 0.45, 0.32, fixt);
+  // Кабинка унитаза (y = 630", x = 1486..1555", дверь кабинки на востоке x = 1555")
+  part(1486, 628, 1555, 631, 2.0); part(1553, 591, 1556, 608, 2.0);
+  // Унитаз у западной стены (x = 1486) лицом на ВОСТОК (+X): бачок 1492, чаша 1504, y = 606
+  box(fixed, M(1492), 0.36, M(606), 0.18, 0.44, 0.42, fixt);
+  box(fixed, M(1504), 0, M(606), 0.44, 0.4, 0.34, fixt);
+  box(fixed, M(1505), 0.4, M(606), 0.42, 0.04, 0.38, mat('#e2e8f0', 'matte'));
+  // Писсуар на западной стене (y ≈ 648), раковина с краном и зеркалом вдоль восточной стены (1565..1585 × 660..712)
+  box(fixed, M(1491), 0.65, M(648), 0.24, 0.45, 0.32, fixt);
   box(fixed, M(1572), 0, M(686), 0.5, 0.8, 1.25, furn);
   box(fixed, M(1572), 0.8, M(686), 0.52, 0.06, 1.28, fixt);
-  doorArc(1500, 715, 36, -Math.PI / 2, 0);
-  label('SHOP W/R', 1534, 652, 0.36, '#334155');
+  box(fixed, M(1576), 0.86, M(686), 0.08, 0.14, 0.04, mat('#cbd5e1', 'matte'));
+  box(fixed, M(1583), 1.15, M(686), 0.03, 0.85, 1.1, mat('#1e293b', 'matte'));
+  box(fixed, M(1582), 1.18, M(686), 0.02, 0.78, 1.02, mat('#dbeafe', 'matte'));
+  doorArc(1500, 712, 36, -Math.PI / 2, 0);
+  label('SHOP W/R', 1534, 658, 0.36, '#334155');
 
-  // Южная Stairwell: [1530, 970, 1585, 1085] + тамбур к южной наружной двери (ступени поднимаются на СЕВЕР)
+  // Южная Stairwell: [1530, 970, 1585, 1085] — ступени с противоскользящими накладками и перилами
+  const noseM = mat('#334155', 'matte'), railM = mat('#cbd5e1', 'matte');
   plane([1530, 970, 1585, 1127.9], 0.005, new THREE.MeshLambertMaterial({ color: '#e2e8f0' }));
-  part(1530, 970, 1585, 976, 2.6); part(1530, 970, 1536, 1085, 2.6); part(1530, 1085, 1536, 1127.9, 2.6);
+  part(1530, 970, 1585, 976, 2.6); part(1530, 970, 1536, 1085, 2.6);
+  box(fixed, M(1533), 0, M(1085), 0.14, 2.18, 0.06, mat('#1e293b', 'matte'));
+  box(fixed, M(1533), 0, M(1121), 0.14, 2.18, 0.06, mat('#1e293b', 'matte'));
+  box(fixed, M(1533), 2.14, M(1103), 0.14, 0.07, M(38), mat('#1e293b', 'matte'));
+  doorArc(1530, 1085, 36, 0, Math.PI / 2);
   for (let i = 0; i < 10; i++) {
-    const sh = 0.22 + (i / 9) * 2.1;
-    box(fixed, M(1558), 0, M(1080 - i * 10.5), M(48), sh, M(10), stairM);
+    const sh = 0.22 + (i / 9) * 2.1, cz = M(1080 - i * 10.5);
+    box(fixed, M(1558), 0, cz, M(48), sh, M(10.2), stairM);
+    box(fixed, M(1558), sh - 0.015, cz + M(4.8), M(48), 0.02, 0.04, noseM);
   }
+  for (const i of [0, 4, 9]) box(fixed, M(1539), 0.22 + (i / 9) * 2.1, M(1080 - i * 10.5), 0.035, 0.9, 0.035, railM);
+  const sRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, M(108)), railM);
+  sRail.position.set(M(1539), 2.18, M(1033)); sRail.rotation.x = 0.65; fixed.add(sRail);
   doorArc(1550, 1127.9, 34, -Math.PI / 2, 0);
   label('STAIRWELL', 1558, 1030, 0.28, '#334155', Math.PI / 2);
 
@@ -237,10 +267,12 @@ export function buildBuilding(scene) {
   doorArc(1781, 145, 34, 0, Math.PI / 2); doorArc(1781, 186, 34, 0, Math.PI / 2);
   label('NE OFFICE', 1862, 75, 0.34); label('OFFICE', 1862, 250, 0.34);
 
-  // LADIES & H/C/A W/R (1595..1721 × 224..297) — унитаз в СЗ, раковина в СВ, дверь на ЮВ в тамбур
+  // LADIES & H/C/A W/R (1595..1721 × 224..297) — унитаз в СЗ, раковина с краном и зеркалом в СВ
   part(1591, 294, 1678, 300); part(1714, 294, 1724, 300); part(1718, 224, 1724, 368);
   box(fixed, M(1615), 0, M(240), 0.42, 0.42, 0.55, fixt);
   box(fixed, M(1698), 0.72, M(238), 0.65, 0.14, 0.45, fixt);
+  box(fixed, M(1698), 0.86, M(231), 0.04, 0.12, 0.08, railM);
+  box(fixed, M(1698), 1.15, M(228), 0.6, 0.7, 0.03, mat('#dbeafe', 'matte'));
   doorArc(1678, 297, 34, -Math.PI / 2, 0);
   label('LADIES & H/C/A W/R', 1656, 268, 0.24);
 
@@ -248,25 +280,30 @@ export function buildBuilding(scene) {
   part(1591, 365, 1665, 371); part(1662, 297, 1668, 315); part(1662, 349, 1668, 371);
   box(fixed, M(1615), 0, M(315), 0.52, 0.42, 0.42, fixt);
   box(fixed, M(1612), 0.72, M(348), 0.45, 0.14, 0.55, fixt);
-  box(fixed, M(1665), 0, M(332), 0.06, 2.15, M(34), mat('#262b33', 'matte')); // чёрная дверь Men's W/R
+  box(fixed, M(1602), 0.86, M(348), 0.08, 0.12, 0.04, railM);
+  box(fixed, M(1595), 1.15, M(348), 0.03, 0.7, 0.55, mat('#dbeafe', 'matte'));
+  box(fixed, M(1665), 0, M(332), 0.06, 2.15, M(34), mat('#262b33', 'matte'));
   doorArc(1665, 315, 34, Math.PI / 2, Math.PI);
   label('MENS W/R', 1630, 338, 0.24);
 
-  // L-ОБРАЗНАЯ СЕВЕРНАЯ ЛЕСТНИЦА (подъём на 2-й этаж!)
-  // Нижний марш (5 ступеней, подъём на СЕВЕР: x = 1900..1944, y = 373..428)
+  // L-ОБРАЗНАЯ СЕВЕРНАЯ ЛЕСТНИЦА (противоскользящие накладки + перила со стойками)
   part(1897, 373, 1903, 428, 1.15);
   for (let i = 0; i < 5; i++) {
-    const sh = 0.18 + i * 0.18;
-    box(fixed, M(1922), 0, M(422.5 - i * 11), M(40), sh, M(10.5), stairM);
+    const sh = 0.18 + i * 0.18, cz = M(422.5 - i * 11);
+    box(fixed, M(1922), 0, cz, M(40), sh, M(10.5), stairM);
+    box(fixed, M(1922), sh - 0.015, cz + M(4.9), M(40), 0.02, 0.04, noseM);
   }
-  // Угловая площадка (landing: x = 1900..1944, y = 318..373)
   box(fixed, M(1922), 0, M(345.5), M(44), 0.96, M(55), stairM);
-  // Верхний марш (10 ступеней, подъём на ЗАПАД: x = 1781..1900, y = 318..373) + ограждение
   part(1781, 370, 1900, 376, 1.25);
   for (let i = 0; i < 10; i++) {
-    const sh = 1.12 + i * 0.175;
-    box(fixed, M(1894 - i * 11.8), 0, M(345.5), M(11.2), sh, M(50), stairM);
+    const sh = 1.12 + i * 0.175, cx = M(1894 - i * 11.8);
+    box(fixed, cx, 0, M(345.5), M(11.2), sh, M(50), stairM);
+    box(fixed, cx + M(5.2), sh - 0.015, M(345.5), 0.04, 0.02, M(50), noseM);
   }
+  // Трубчатые перила и стойки на L-лестнице
+  for (const i of [0, 4, 9]) box(fixed, M(1894 - i * 11.8), 1.12 + i * 0.175, M(368), 0.035, 0.9, 0.035, railM);
+  const nRail = new THREE.Mesh(new THREE.BoxGeometry(M(114), 0.04, 0.04), railM);
+  nRail.position.set(M(1841), 2.8, M(368)); nRail.rotation.z = -0.5; fixed.add(nRail);
   label('STAIRS UP', 1842, 345, 0.26, '#1e293b');
 
   // 2) Центр: Reception Area (y = 373..604 запад, y = 428..564 восток)
@@ -409,9 +446,15 @@ export function buildBuilding(scene) {
   for (const [ox, oy, nm] of [[1878, 632, 'OFFICE'], [1878, 768, 'OFFICE'], [1878, 905, 'OFFICE'], [1848, 1052, 'OFFICE']]) {
     label(nm, ox, oy + 36, 0.32);
   }
-  // Окна вдоль восточной наружной стены офиса
-  const winMat = mat('#93c5fd', 'matte');
-  for (const wy of [95, 250, 632, 768, 905, 1052]) box(walls[2].full, M(1943.7) - 0.02, 1.0, M(wy), 0.08, 1.4, 1.8, winMat);
+  // Окна вдоль восточной наружной стены офиса (тёмная алюминиевая рама, импост, подоконник, строго ниже 2.6 м)
+  const winMat = mat('#93c5fd', 'matte'), winFrame = mat('#1e293b', 'matte');
+  for (const wy of [95, 250, 632, 768, 905, 1052]) {
+    const cz = M(wy), wx = M(1943.7) - 0.02;
+    box(walls[2].full, wx, 0.95, cz, 0.06, 1.2, 1.8, winMat);
+    box(walls[2].full, wx - 0.02, 0.92, cz, 0.12, 0.05, 1.88, winFrame);
+    box(walls[2].full, wx - 0.01, 2.13, cz, 0.09, 0.05, 1.88, winFrame);
+    for (const q of [-0.9, 0, 0.9]) box(walls[2].full, wx - 0.01, 0.95, cz + q, 0.09, 1.2, 0.05, winFrame);
+  }
 
   // Промышленный декор вдоль свободных участков южной стены (не участвует в коллизиях, сливается в bake)
   const yelCab = mat('#eab308', 'matte'), drumBlue = mat('#1d4ed8', 'matte'), drumTeal = mat('#0f766e', 'matte'), binRed = mat('#dc2626', 'matte');
@@ -512,7 +555,7 @@ export function buildBuilding(scene) {
       ceil.visible = mode === 'walk'; for (const f of floors) f.material = mode === 'plan' ? fp : fm;
       for (const w of walls) {
         const out = (cam.x - (w.x - w.nx * w.hw)) * w.nx + (cam.z - (w.z - w.nz * w.hd)) * w.nz < 0;
-        const show = mode === 'walk' || (mode !== 'plan' && !out);
+        const show = mode === 'walk' || (mode !== 'plan' && (w.interior || !out));
         w.full.visible = show; w.low.visible = !show;
       }
     },

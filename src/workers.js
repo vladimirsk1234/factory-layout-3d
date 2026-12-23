@@ -146,7 +146,7 @@ export function buildWorkers(scene, staticObs = []) {
     pivot.add(leaf); group.add(pivot); return pivot;
   }
   const lunchDoor = makeSwingDoor(1753, 815, 36, woodDoor);
-  const wrDoor = makeSwingDoor(1500, 715, 36, doorMat);
+  const wrDoor = makeSwingDoor(1500, 712, 36, doorMat);
 
   // 3) Стационарные сценки в помещениях (7 человек)
   const sit = (p) => {
@@ -162,8 +162,8 @@ export function buildWorkers(scene, staticObs = []) {
   const mug1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.11, 10), M('#dc2626')); mug1.position.set(0, -0.26, 0.06); diner1.rArm.elbow.add(mug1);
   const diner2 = makePerson(22, false); sit(diner2);
 
-  // 3c. Shop W/R: рабочий сидит на белом унитазе (СЗ угол 1505, 610)
-  const wrPerson = makePerson(23, false); wrPerson.root.position.set(1505 * IN, -0.38, 611 * IN); wrPerson.root.rotation.y = 0; sit(wrPerson);
+  // 3c. Shop W/R: рабочий сидит на белом унитазе лицом на ВОСТОК (+X, внутри кабинки, 0 клиппинга)
+  const wrPerson = makePerson(23, false); wrPerson.root.position.set(1506 * IN, -0.38, 606 * IN); wrPerson.root.rotation.y = Math.PI / 2; sit(wrPerson);
   wrPerson.lArm.sh.rotation.x = -0.65; wrPerson.lArm.elbow.rotation.x = -0.8;
   wrPerson.rArm.sh.rotation.x = -0.65; wrPerson.rArm.elbow.rotation.x = -0.8;
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.018), M('#1e293b'));
@@ -339,7 +339,7 @@ export function buildWorkers(scene, staticObs = []) {
 
     const distLunch = Math.hypot(doorWalker.root.position.x - 1753 * IN, doorWalker.root.position.z - 833 * IN);
     lunchDoor.rotation.y = distLunch < 1.6 ? -Math.PI * 0.45 * (1 - distLunch / 1.6) : 0;
-    wrDoor.rotation.y = -Math.max(0, Math.sin(tSec * 0.45)) * 0.35;
+    wrDoor.rotation.y = Math.max(0, Math.sin(tSec * 0.45)) * 0.35;
 
     for (const sa of seatedAnchors) {
       const s = state?.[sa.id], vis = !!s && !s.hide;
