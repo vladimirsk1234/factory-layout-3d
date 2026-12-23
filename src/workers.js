@@ -172,8 +172,12 @@ export function buildWorkers(scene, staticObs = []) {
   const phone = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.018), M('#1e293b'));
   phone.position.set(0, 0.28, 0.32); phone.rotation.x = -0.5; wrPerson.upper.add(phone);
 
-  // 3d. Офис
-  const rec = makePerson(24, false); rec.root.position.set(1755 * IN, 0, 468 * IN); rec.root.rotation.y = 0;
+  // 3d. Офис: блондинка-администратор в очках за L-образным столом ресепшн + менеджер в кабинете
+  const rec = makePerson(24, false);
+  const blondeM = M('#facc15');
+  rec.head.traverse((o) => { if (o.isMesh && o.geometry === gHair) o.material = blondeM; });
+  const blondePonytail = new THREE.Mesh(gBun, blondeM); blondePonytail.position.set(0, 0.02, -0.12); rec.head.add(blondePonytail);
+  rec.root.position.set(1726 * IN, -0.34, 492 * IN); rec.root.rotation.y = Math.PI; sit(rec);
   const mgr = makePerson(25, false); mgr.root.position.set(1878 * IN, -0.34, 675 * IN); mgr.root.rotation.y = Math.PI / 2; sit(mgr);
 
   // 4) Ходящие по A*-маршрутам рабочие (5 человек → итого 31)
@@ -337,7 +341,9 @@ export function buildWorkers(scene, staticObs = []) {
     diner1.rArm.sh.rotation.x = -0.5 - Math.max(0, Math.sin(tSec * 1.4)) * 0.5; diner1.rArm.elbow.rotation.x = -0.7 - Math.max(0, Math.sin(tSec * 1.4)) * 0.5;
     diner2.lArm.sh.rotation.x = -0.5 - Math.max(0, Math.sin(tSec * 1.2 + 1.5)) * 0.45; diner2.lArm.elbow.rotation.x = -0.7 - Math.max(0, Math.sin(tSec * 1.2 + 1.5)) * 0.45;
     wrPerson.head.rotation.x = 0.3 + Math.sin(tSec * 0.8) * 0.06;
-    rec.head.rotation.y = Math.sin(tSec * 0.7) * 0.4;
+    rec.head.rotation.y = Math.sin(tSec * 0.7) * 0.25;
+    rec.lArm.sh.rotation.x = -0.55; rec.lArm.elbow.rotation.x = -0.65 + Math.sin(tSec * 4.0) * 0.06;
+    rec.rArm.sh.rotation.x = -0.55; rec.rArm.elbow.rotation.x = -0.65 + Math.cos(tSec * 4.0) * 0.06;
     mgr.lArm.sh.rotation.x = -0.55; mgr.lArm.elbow.rotation.x = -0.65; mgr.rArm.sh.rotation.x = -0.55; mgr.rArm.elbow.rotation.x = -0.65 + Math.sin(tSec * 3.0) * 0.08;
   }
 
