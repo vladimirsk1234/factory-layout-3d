@@ -5,7 +5,7 @@ import { CONF, ITEMS, STRUCT, byId, defaultState, footprint, specOf } from './da
 import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 
-const KEY = 'fmw-layout-v3', SAVED = 'fmw-layout-saved-v3', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v4', SAVED = 'fmw-layout-saved-v4', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
@@ -30,7 +30,7 @@ function clean(raw, skip) {
 }
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-let state = read(KEY) ? clean(read(KEY)) : clean(read('fmw-layout-v2'), MIGRATE_SKIP);
+let state = clean(read(KEY));
 const itemOf = (id) => byId[id] || (state[id]?.cloneOf && byId[state[id].cloneOf] ? { ...byId[state[id].cloneOf], id, name: state[id].name } : null);
 const allItems = () => [...ITEMS, ...Object.keys(state).filter((id) => !byId[id]).map(itemOf).filter(Boolean)];
 const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), over: true, ...read(PREF) };
@@ -362,7 +362,7 @@ const ACT = {
   in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
-    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 3, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 4, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     ui(); toast(kept ? 'Saved in this browser and as fmw-layout.json' : 'Saved as fmw-layout.json. This browser does not allow storage');
   },
   saved: () => { const q = read(SAVED); if (q) replace(q, 'Saved arrangement opened. Press Edit to change it'); },
