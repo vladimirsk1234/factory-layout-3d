@@ -102,8 +102,9 @@ export function buildBuilding(scene) {
     const w = M(x1 - x0), d = M(y1 - y0), x = M(x0) + w / 2, z = M(y0) + d / 2, full = new THREE.Group(), low = new THREE.Group();
     box(full, x, 0, z, w, WALL_H, d, white); box(full, x, WALL_H, z, w + 0.02, 0.1, d + 0.02, cap);
     if (x0 < 1591) {
-      const sx = nx ? 0.012 : w - 0.02, sz = nz ? 0.012 : d - 0.02, px = x + nx * (w / 2 + 0.006), pz = z + nz * (d / 2 + 0.006);
-      box(full, px, 1.5, pz, sx, 0.13, sz, red); box(full, px, 1.42, pz, sx, 0.08, sz, black);
+      const sx = nx ? 0.014 : w - 0.02, sz = nz ? 0.014 : d - 0.02, px = x + nx * (w / 2 + 0.007), pz = z + nz * (d / 2 + 0.007);
+      // Реальная фирменная полоса Fine Machine Works: толстая чёрная полоса прямо над толстой красной
+      box(full, px, 1.38, pz, sx, 0.15, sz, red); box(full, px, 1.53, pz, sx, 0.14, sz, black);
     }
     box(low, x, 0, z, w, 0.35, d, white); box(low, x, 0.35, z, w + 0.02, 0.05, d + 0.02, cap);
     walls.push({ full, low, x, z, nx, nz, hw: w / 2, hd: d / 2, interior: idx === 8 });
@@ -125,6 +126,8 @@ export function buildBuilding(scene) {
     const capB = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.06, 10), black);
     capB.position.set(M(xIn), 1.05, M(yIn)); fixed.add(capB);
   };
+  const exitTex = textTexture('EXIT', { color: '#ffffff', bg: '#dc2626', font: '900 72px Arial, sans-serif', pad: 14 });
+  const exitFace = new THREE.MeshBasicMaterial({ map: exitTex.t });
   const extDoor = (wallIdx, xIn, yIn, axis, wIn = 36, swing = 1, glazed = false) => {
     const h = M(84), w = M(wIn), dm = mat(glazed ? '#1e293b' : '#475569', 'matte'), frameM = mat('#1e293b', 'matte'), kickM = mat('#cbd5e1', 'matte'), exM = mat('#ef4444', 'glow');
     if (axis === 'x') {
@@ -134,7 +137,10 @@ export function buildBuilding(scene) {
       box(walls[wallIdx].full, M(xIn), 0.02, M(yIn) + swing * 0.044, w - 0.06, 0.24, 0.012, kickM);
       box(walls[wallIdx].full, M(xIn) + w * 0.34, 1.0, M(yIn) + swing * 0.065, 0.14, 0.03, 0.05, kickM);
       if (glazed) box(walls[wallIdx].full, M(xIn), 0.9, M(yIn) + swing * 0.045, w * 0.65, 1.05, 0.02, mat('#bae6fd', 'matte'));
-      box(walls[wallIdx].full, M(xIn), h + 0.14, M(yIn) + swing * 0.06, 0.42, 0.16, 0.05, exM);
+      box(walls[wallIdx].full, M(xIn), h + 0.14, M(yIn) + swing * 0.06, 0.44, 0.18, 0.05, exM);
+      const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), exitFace);
+      sp.position.set(M(xIn), h + 0.23, M(yIn) + swing * 0.087); if (swing < 0) sp.rotation.y = Math.PI;
+      walls[wallIdx].full.add(sp);
       box(fixed, M(xIn), 0.006, M(yIn), w, 0.01, 0.34, mat('#94a3b8', 'matte'));
     } else {
       box(walls[wallIdx].full, M(xIn), 0, M(yIn), 0.08, h, w, dm);
@@ -143,10 +149,42 @@ export function buildBuilding(scene) {
       box(walls[wallIdx].full, M(xIn) + swing * 0.044, 0.02, M(yIn), 0.012, 0.24, w - 0.06, kickM);
       box(walls[wallIdx].full, M(xIn) + swing * 0.065, 1.0, M(yIn) + w * 0.34, 0.05, 0.03, 0.14, kickM);
       if (glazed) box(walls[wallIdx].full, M(xIn) + swing * 0.045, 0.9, M(yIn), 0.02, 1.05, w * 0.65, mat('#bae6fd', 'matte'));
-      box(walls[wallIdx].full, M(xIn) + swing * 0.06, h + 0.14, M(yIn), 0.05, 0.16, 0.42, exM);
+      box(walls[wallIdx].full, M(xIn) + swing * 0.06, h + 0.14, M(yIn), 0.05, 0.18, 0.44, exM);
+      const sp = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), exitFace);
+      sp.position.set(M(xIn) + swing * 0.087, h + 0.23, M(yIn)); sp.rotation.y = swing > 0 ? Math.PI / 2 : -Math.PI / 2;
+      walls[wallIdx].full.add(sp);
       box(fixed, M(xIn), 0.006, M(yIn), 0.34, 0.01, w, mat('#94a3b8', 'matte'));
     }
   };
+
+  // Настенный монитор видеонаблюдения (4-камерная сетка) высоко на стене над Manual Lathe
+  {
+    const tvC = document.createElement('canvas'); tvC.width = 256; tvC.height = 144;
+    const tg = tvC.getContext('2d');
+    tg.fillStyle = '#0f172a'; tg.fillRect(0, 0, 256, 144);
+    const cams = [['CAM 1 · SHOP N', '#1e3a5f', 4, 4], ['CAM 2 · PUMA', '#243b53', 130, 4], ['CAM 3 · MILL', '#1f3a4d', 4, 74], ['CAM 4 · BAY', '#263850', 130, 74]];
+    for (const [nm, col, x0, y0] of cams) {
+      tg.fillStyle = col; tg.fillRect(x0, y0, 122, 66);
+      tg.fillStyle = '#64748b'; tg.fillRect(x0 + 18, y0 + 26, 36, 22); tg.fillRect(x0 + 66, y0 + 30, 32, 18);
+      tg.fillStyle = '#22c55e'; tg.beginPath(); tg.arc(x0 + 112, y0 + 10, 3, 0, Math.PI * 2); tg.fill();
+      tg.fillStyle = '#e2e8f0'; tg.font = 'bold 10px Arial'; tg.fillText(nm, x0 + 6, y0 + 13);
+    }
+    const tvTex = new THREE.CanvasTexture(tvC); tvTex.colorSpace = THREE.SRGBColorSpace;
+    const tvX = M(460), tvY = 2.65, tvZ = M(552.2) + 0.05;
+    box(walls[6].full, tvX, tvY, tvZ, 1.18, 0.7, 0.06, mat('#111827', 'matte'));
+    const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.62), new THREE.MeshBasicMaterial({ map: tvTex }));
+    tvScr.position.set(tvX, tvY + 0.35, tvZ + 0.032);
+    walls[6].full.add(tvScr);
+  }
+
+  // Жёлтая напольная зона безопасности под DNM 750 II
+  {
+    const zx = M(1110.5), zz = M(610.7), zw = M(198), zd = M(146), yM = mat('#eab308', 'matte');
+    box(fixed, zx, 0.004, zz - zd / 2, zw, 0.006, 0.09, yM);
+    box(fixed, zx, 0.004, zz + zd / 2, zw, 0.006, 0.09, yM);
+    box(fixed, zx - zw / 2, 0.004, zz, 0.09, 0.006, zd, yM);
+    box(fixed, zx + zw / 2, 0.004, zz, 0.09, 0.006, zd, yM);
+  }
 
   // 1) OHD1 — 16' × 14' OHD на северной стене Shop Addition (x = 71..263", y = 540") + 2 жёлтых болларда
   {
@@ -486,13 +524,7 @@ export function buildBuilding(scene) {
     }
     staticObs.push([x - 0.64, zSouth - 0.28, x + 0.64, zSouth + 0.28]);
   };
-  // 1) Между PUMA 300 и Ibarmia
-  addYellowCab(408); addDrawerCab(456); addDrum(496, drumBlue); addDrum(522, drumTeal);
-  // 2) Между Ibarmia и DNM 6700
-  addBinRack(822); addDrawerCab(868);
-  // 3) Между DNM 6700 и F650
-  addDrawerCab(1048); addDrum(1082, drumBlue);
-  // 4) Справа от F650 перед Tools Table 4
+  // Справа от F650 перед Tools Table 4 (остальная южная стена занята редактируемыми шкафами, yellow_rack и drums_1)
   addYellowCab(1238);
 
   if (arcPts.length) {

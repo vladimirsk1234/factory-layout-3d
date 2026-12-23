@@ -690,18 +690,41 @@ function granite(s) {
 }
 
 function manual(s) {
-  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, n = Math.max(1, Math.round(w / 3.8)), L = w / n, g = mat('#7c8b86'), dk = mat('#39423f');
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + L * (i + 0.5), z = -0.05;
-    k.box(x - L * 0.32, 0, z, L * 0.2, 0.7, 0.62, dk, { r: 0.02 }); k.box(x + L * 0.32, 0, z, L * 0.14, 0.7, 0.55, dk, { r: 0.02 });
-    k.box(x, 0.62, z, L * 0.86, 0.2, 0.42, mat(STEEL, 'metal')); k.box(x, 0.3, z, L * 0.5, 0.05, 0.6, dk);
-    k.box(x - L * 0.33, 0.7, z, L * 0.2, 0.68, 0.6, g, { r: 0.04 });
-    k.cyl(x - L * 0.2, 1.0, z, 0.17, 0.16, mat('#59616b', 'metal'), { rot: [0, 0, Math.PI / 2] });
-    k.box(x + L * 0.02, 0.8, z + 0.12, 0.42, 0.24, 0.62, g, { r: 0.03 }); k.box(x + L * 0.02, 0.35, z + 0.36, 0.44, 0.45, 0.1, g, { r: 0.02 });
-    k.cyl(x - 0.08, 0.55, z + 0.43, 0.1, 0.03, mat(STEEL, 'metal'), { rot: [Math.PI / 2, 0, 0] });
-    k.box(x + L * 0.33, 0.82, z, 0.38, 0.36, 0.28, g, { r: 0.04 });
-    k.box(x, 0.35, -d / 2 + 0.06, L * 0.8, 1.15, 0.03, mat('#9aa39f'));
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const grey = mat('#8a949e', 'matte'), dk = mat('#363d45', 'matte'), blue = mat('#1d4ed8', 'matte');
+  const white = mat('#f1f5f9', 'matte'), st = mat(STEEL, 'metal'), chM = mat('#475569', 'metal'), red = mat('#dc2626', 'matte');
+  // Тумбы основания, корыто для стружки и задний экран
+  k.box(-w * 0.33, 0, -0.02, w * 0.24, 0.72, 0.62, dk, { r: 0.02 });
+  k.box(w * 0.35, 0, -0.02, w * 0.16, 0.72, 0.56, dk, { r: 0.02 });
+  k.box(0, 0.06, -0.02, w * 0.9, 0.08, 0.68, grey);
+  k.box(0, 0.54, -d / 2 + 0.05, w * 0.92, 0.96, 0.03, mat('#cbd5e1', 'matte'));
+  // Станина и направляющие + ходовой винт и вал подач
+  k.box(0.05, 0.68, -0.04, w * 0.84, 0.18, 0.36, grey);
+  k.box(0.05, 0.86, -0.04, w * 0.84, 0.04, 0.32, st);
+  k.cyl(0.12, 0.64, 0.22, 0.018, w * 0.7, st, { rot: [0, 0, Math.PI / 2] });
+  k.cyl(0.12, 0.58, 0.22, 0.014, w * 0.7, st, { rot: [0, 0, Math.PI / 2] });
+  // Сине-белая передняя бабка с рычагами коробки скоростей и панелью
+  k.box(-w * 0.34, 0.72, -0.02, w * 0.26, 0.62, 0.56, blue, { r: 0.03 });
+  k.box(-w * 0.34, 1.06, 0.265, w * 0.22, 0.22, 0.02, white);
+  k.box(-w * 0.34, 0.78, 0.265, w * 0.22, 0.22, 0.02, grey);
+  k.box(-w * 0.41, 1.24, 0.27, 0.06, 0.05, 0.03, red);
+  for (const lx of [-w * 0.36, -w * 0.29]) k.cyl(lx, 0.92, 0.3, 0.015, 0.14, st, { rot: [Math.PI / 2, 0, 0] });
+  // Трёхкулачковый патрон
+  k.cyl(-w * 0.17, 1.06, -0.02, 0.16, 0.14, chM, { rot: [0, 0, Math.PI / 2] });
+  for (let a = 0; a < 3; a++) {
+    const ang = (a * Math.PI * 2) / 3;
+    k.box(-w * 0.11, 1.06 + Math.sin(ang) * 0.11, -0.02 + Math.cos(ang) * 0.11, 0.06, 0.05, 0.05, dk);
   }
+  // Суппорт, фартук, резцедержка и маховики (лицом на +Z в цех)
+  k.box(0.04, 0.88, 0.08, 0.44, 0.12, 0.54, grey);
+  k.box(0.04, 1.0, 0.02, 0.2, 0.16, 0.2, dk);
+  k.box(0.04, 0.48, 0.32, 0.46, 0.42, 0.1, blue);
+  k.cyl(-0.1, 0.66, 0.4, 0.095, 0.03, st, { rot: [Math.PI / 2, 0, 0] });
+  k.cyl(0.14, 0.72, 0.4, 0.07, 0.03, st, { rot: [Math.PI / 2, 0, 0] });
+  // Задняя бабка с пинолью и маховиком
+  k.box(w * 0.34, 0.9, -0.02, 0.36, 0.32, 0.26, grey, { r: 0.02 });
+  k.cyl(w * 0.24, 1.06, -0.02, 0.04, 0.22, st, { rot: [0, 0, Math.PI / 2] });
+  k.cyl(w * 0.45, 1.06, -0.02, 0.1, 0.03, st, { rot: [0, 0, Math.PI / 2] });
   return k.done();
 }
 
@@ -878,9 +901,396 @@ function officeLDesk() {
   return k.done();
 }
 
+// ---------- Операторские рабочие станции, шкафы, стеллажи и тележки цеха ----------
+function addDualMonitors(k, y, z) {
+  const scr = mat('#1e293b', 'matte'), gl = mat('#38bdf8', 'glow');
+  for (const mx of [-0.28, 0.28]) {
+    k.box(mx, y, z, 0.5, 0.32, 0.03, scr);
+    k.box(mx, y + 0.02, z + 0.018, 0.45, 0.27, 0.01, gl);
+    k.box(mx, y - 0.06, z - 0.03, 0.06, 0.14, 0.04, scr);
+  }
+}
+function addPegTools(k, w, y0, z) {
+  const st = mat(STEEL, 'metal'), rd = mat('#dc2626', 'matte'), bl = mat('#2563eb', 'matte'), yl = mat('#eab308', 'matte');
+  for (let i = 0; i < 6; i++) {
+    const x = -w * 0.36 + (w * 0.72 * i) / 5;
+    k.box(x, y0 + 0.16, z, 0.035, 0.18 + (i % 3) * 0.05, 0.02, i % 2 ? st : rd);
+  }
+  k.box(-w * 0.34, y0 + 0.04, z, 0.24, 0.04, 0.02, bl);
+  k.box(w * 0.3, y0 + 0.06, z, 0.22, 0.05, 0.02, yl);
+}
+function addCasters(k, w, d) {
+  const wh = mat('#1f2937', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(sx * (w / 2 - 0.08), 0.045, sz * (d / 2 - 0.08), 0.045, 0.035, wh, { rot: [0, 0, Math.PI / 2], seg: 8 });
+}
+
+function wsBlackWood(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const blk = mat('#1f2937', 'matte'), wood = mat('#d6b287', 'matte'), peg = mat('#c79f70', 'matte'), red = mat('#dc2626', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05), 0.055, 0.86, 0.055, blk);
+  k.box(0, 0.2, 0, w - 0.1, 0.04, d - 0.12, blk);
+  k.box(0, 0.86, 0, w, 0.045, d, wood);
+  // Перфопанель (pegboard) на задней кромке + инструменты + 2 монитора + клавиатура + красный ящик слева
+  for (const sx of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0.9, -d / 2 + 0.04, 0.04, 0.85, 0.04, blk);
+  k.box(0, 0.94, -d / 2 + 0.04, w - 0.08, 0.78, 0.03, peg);
+  addPegTools(k, w, 1.32, -d / 2 + 0.065);
+  addDualMonitors(k, 1.12, -d / 2 + 0.12);
+  k.box(0.06, 0.79, d / 2 - 0.08, 0.56, 0.025, 0.24, blk);
+  k.box(-w * 0.34, 0.905, 0.04, 0.4, 0.26, 0.24, red);
+  k.box(-w * 0.34, 1.17, 0.04, 0.22, 0.025, 0.04, blk);
+  return k.done();
+}
+
+function redCabChest(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const red = mat('#c81e24', 'matte'), dr = mat('#dc2626', 'matte'), st = mat(STEEL, 'metal'), wood = mat('#9a6b3e', 'matte'), br = mat('#eab308', 'matte');
+  addCasters(k, w, d);
+  k.box(0, 0.09, 0, w, 0.84, d, red);
+  for (let i = 0; i < 6; i++) {
+    const y = 0.13 + i * 0.128;
+    k.box(0, y, d / 2 + 0.004, w - 0.08, 0.105, 0.015, dr);
+    k.box(0, y + 0.07, d / 2 + 0.016, w - 0.16, 0.016, 0.015, st);
+  }
+  k.box(w / 2 + 0.04, 0.78, 0, 0.05, 0.03, d * 0.65, st);
+  // Деревянный инструментальный сундук механика сверху
+  k.box(0, 0.93, -0.02, w * 0.78, 0.46, d * 0.8, wood);
+  for (let i = 0; i < 4; i++) {
+    k.box(0, 0.97 + i * 0.095, d * 0.39, w * 0.7, 0.075, 0.012, mat('#b07d4f', 'matte'));
+    k.box(0, 1.0 + i * 0.095, d * 0.4, 0.05, 0.02, 0.016, br);
+  }
+  return k.done();
+}
+
+function wsBlueCart(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const bl = mat('#2563eb', 'matte'), blk = mat('#1e293b', 'matte'), wood = mat('#c8a278', 'matte');
+  addCasters(k, w, d);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0.09, sz * (d / 2 - 0.04), 0.045, 0.78, 0.045, bl);
+  k.box(0, 0.24, 0, w - 0.06, 0.04, d - 0.06, bl);
+  k.box(0, 0.87, 0, w, 0.04, d, blk);
+  k.box(0, 0.91, -d / 2 + 0.04, w - 0.06, 0.72, 0.03, wood);
+  addDualMonitors(k, 1.12, -d / 2 + 0.12);
+  k.box(0, 0.8, d / 2 - 0.06, 0.54, 0.025, 0.24, blk);
+  return k.done();
+}
+
+function wsGreyDesk(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const gr = mat('#cbd5e1', 'matte'), blk = mat('#1f2937', 'matte'), scr = mat('#1e293b', 'matte'), gl = mat('#38bdf8', 'glow'), bin = mat('#2563eb', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04), 0.045, 0.76, 0.045, blk);
+  k.box(0, 0.76, 0, w, 0.04, d, gr);
+  // Один монитор на кронштейне + клавиатура + синий ящик под столом
+  k.box(0.06, 0.8, -d / 2 + 0.08, 0.04, 0.36, 0.04, blk);
+  k.box(0.06, 1.06, -d / 2 + 0.14, 0.04, 0.04, 0.16, blk);
+  k.box(0.06, 0.96, -d / 2 + 0.22, 0.54, 0.34, 0.03, scr);
+  k.box(0.06, 0.98, -d / 2 + 0.24, 0.49, 0.29, 0.01, gl);
+  k.box(0, 0.69, d / 2 - 0.08, 0.52, 0.025, 0.24, blk);
+  k.box(-w * 0.24, 0.02, 0, 0.44, 0.32, 0.4, bin);
+  return k.done();
+}
+
+function blackBinCart(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const blk = mat('#1f2937', 'matte'), bin = mat('#2563eb', 'matte');
+  addCasters(k, w, d);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.03), 0.09, sz * (d / 2 - 0.03), 0.035, 0.74, 0.035, blk);
+  k.box(0, 0.2, 0, w, 0.04, d, blk);
+  k.box(0, 0.8, 0, w, 0.04, d, blk);
+  for (const bx of [-w * 0.23, w * 0.23]) {
+    k.box(bx, 0.24, 0, w * 0.38, 0.22, d * 0.72, bin);
+    k.box(bx, 0.84, 0, w * 0.38, 0.16, d * 0.68, bin);
+  }
+  return k.done();
+}
+
+function wsVidmar(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const vid = mat('#60a5fa', 'matte'), dr = mat('#3b82f6', 'matte'), st = mat('#e2e8f0', 'matte');
+  const wood = mat('#d6b287', 'matte'), peg = mat('#c79f70', 'matte'), blk = mat('#1f2937', 'matte');
+  // Два блока выдвижных ящиков Vidmar/Lista + массивная деревянная столешница
+  k.box(0, 0, 0, w - 0.04, 0.86, d - 0.04, vid);
+  for (const cx of [-w * 0.24, w * 0.24]) {
+    for (let i = 0; i < 6; i++) {
+      const y = 0.06 + i * 0.128;
+      k.box(cx, y, d / 2 - 0.015, w * 0.43, 0.105, 0.016, dr);
+      k.box(cx, y + 0.072, d / 2 - 0.002, w * 0.36, 0.018, 0.014, st);
+    }
+  }
+  k.box(0, 0.86, 0, w, 0.05, d, wood);
+  for (const sx of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0.91, -d / 2 + 0.04, 0.04, 0.82, 0.04, blk);
+  k.box(0, 0.95, -d / 2 + 0.04, w - 0.08, 0.76, 0.03, peg);
+  addPegTools(k, w, 1.34, -d / 2 + 0.065);
+  addDualMonitors(k, 1.13, -d / 2 + 0.12);
+  k.box(0, 0.91, 0.16, 0.46, 0.02, 0.16, blk);
+  return k.done();
+}
+
+function greyDeskToolbox(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const gr = mat('#94a3b8', 'matte'), dk = mat('#475569', 'matte'), red = mat('#dc2626', 'matte'), st = mat(STEEL, 'metal');
+  k.box(-w * 0.36, 0, 0, 0.34, 0.76, d - 0.06, gr);
+  k.box(w * 0.36, 0, 0, 0.34, 0.76, d - 0.06, gr);
+  k.box(0, 0.76, 0, w, 0.04, d, dk);
+  // Красный инструментальный ящик с выдвижными ящичками на столешнице
+  k.box(0, 0.8, -0.02, w * 0.56, 0.46, d * 0.62, red);
+  for (let i = 0; i < 4; i++) k.box(0, 0.85 + i * 0.095, d * 0.295, w * 0.48, 0.016, 0.015, st);
+  return k.done();
+}
+
+function redToolCab(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const red = mat('#c81e24', 'matte'), dr = mat('#dc2626', 'matte'), st = mat(STEEL, 'metal'), blk = mat('#1f2937', 'matte');
+  addCasters(k, w, d);
+  k.box(0, 0.09, 0, w, 0.84, d, red);
+  k.box(0, 0.93, 0, w, 0.03, d, blk);
+  for (let i = 0; i < 5; i++) {
+    const y = 0.14 + i * 0.15;
+    k.box(0, y, d / 2 + 0.004, w - 0.08, 0.125, 0.015, dr);
+    k.box(0, y + 0.08, d / 2 + 0.016, w - 0.16, 0.016, 0.015, st);
+  }
+  return k.done();
+}
+
+function redShelf(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  const red = mat('#dc2626', 'matte'), deck = mat('#cbd5e1', 'matte'), bx = mat('#c69c6d', 'matte'), bl = mat('#2563eb', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.025), 0, sz * (d / 2 - 0.025), 0.045, h, 0.045, red);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.2 + i * ((h - 0.35) / 3);
+    k.box(0, y, 0, w, 0.045, d, red);
+    k.box(0, y + 0.04, 0, w - 0.06, 0.015, d - 0.06, deck);
+    if (i < 3) {
+      k.box(-w * 0.26, y + 0.055, 0, w * 0.28, 0.26, d * 0.72, bx);
+      k.box(w * 0.22, y + 0.055, 0, w * 0.3, 0.22, d * 0.68, bl);
+    }
+  }
+  return k.done();
+}
+
+function greyLightBench(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const gr = mat('#94a3b8', 'matte'), dk = mat('#475569', 'matte'), lt = mat('#fef9c3', 'glow'), bx = mat('#2563eb', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04), 0.05, 0.86, 0.05, dk);
+  k.box(0, 0.22, 0, w - 0.08, 0.04, d - 0.08, gr);
+  k.box(0, 0.86, 0, w, 0.045, d, gr);
+  // Стойки верхнего света и встроенные задние полки
+  for (const sx of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0.9, -d / 2 + 0.04, 0.045, 0.95, 0.045, dk);
+  k.box(0, 1.24, -d / 2 + 0.14, w - 0.08, 0.03, 0.24, gr);
+  k.box(-w * 0.22, 1.27, -d / 2 + 0.14, 0.26, 0.14, 0.18, bx);
+  k.box(w * 0.2, 1.27, -d / 2 + 0.14, 0.26, 0.14, 0.18, bx);
+  k.box(0, 1.8, -d / 2 + 0.24, w - 0.08, 0.05, 0.16, dk);
+  k.box(0, 1.78, -d / 2 + 0.24, w - 0.18, 0.025, 0.1, lt);
+  return k.done();
+}
+
+function redRollCart(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const red = mat('#dc2626', 'matte'), blk = mat('#1f2937', 'matte'), st = mat(STEEL, 'metal');
+  addCasters(k, w, d);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.03), 0.09, sz * (d / 2 - 0.03), 0.04, 0.74, 0.04, red);
+  k.box(0, 0.2, 0, w, 0.04, d, red);
+  k.box(0, 0.82, 0, w, 0.05, d, red);
+  k.box(0, 0.87, 0, w - 0.04, 0.015, d - 0.04, blk);
+  k.box(w / 2 + 0.04, 0.84, 0, 0.04, 0.03, d * 0.75, st);
+  k.box(-0.14, 0.885, 0, 0.26, 0.08, 0.2, st);
+  return k.done();
+}
+
+function wsFeelerDesk(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const gr = mat('#cbd5e1', 'matte'), dk = mat('#475569', 'matte'), peg = mat('#c79f70', 'matte'), red = mat('#dc2626', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04), 0.05, 0.78, 0.05, dk);
+  k.box(0, 0.78, 0, w, 0.04, d, gr);
+  for (const sx of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0.82, -d / 2 + 0.04, 0.04, 0.82, 0.04, dk);
+  k.box(0, 0.86, -d / 2 + 0.04, w - 0.08, 0.76, 0.03, peg);
+  for (let i = 0; i < 6; i++) k.box(-w * 0.36 + (w * 0.72 * i) / 5, 1.46, -d / 2 + 0.068, 0.03, 0.08, 0.03, red);
+  addDualMonitors(k, 1.06, -d / 2 + 0.12);
+  k.box(0, 0.82, 0.14, 0.46, 0.02, 0.16, dk);
+  return k.done();
+}
+
+function greyCab(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  const gr = mat('#94a3b8', 'matte'), seam = mat('#475569', 'matte'), st = mat(STEEL, 'metal');
+  k.box(0, 0, 0, w, h, d, gr);
+  k.box(0, 0.04, d / 2 + 0.004, 0.015, h - 0.08, 0.01, seam);
+  for (const q of [-0.04, 0.04]) k.box(q, h * 0.5, d / 2 + 0.018, 0.018, 0.16, 0.025, st);
+  return k.done();
+}
+
+function toolVending(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  const blk = mat('#18181b', 'matte'), trim = mat('#334155', 'matte'), gl = mat('#bae6fd', 'clear'), scr = mat('#38bdf8', 'glow'), bx = mat('#eab308', 'matte');
+  k.box(0, 0, 0, w, h, d, blk);
+  k.box(-w * 0.12, 0.45, d / 2 + 0.006, w * 0.62, h - 0.62, 0.02, gl);
+  for (let i = 0; i < 5; i++) {
+    const y = 0.58 + i * 0.24;
+    k.box(-w * 0.12, y, d / 2 - 0.06, w * 0.56, 0.025, 0.16, trim);
+    for (let j = -1; j <= 1; j++) k.box(-w * 0.12 + j * 0.18, y + 0.025, d / 2 - 0.06, 0.12, 0.1, 0.1, bx);
+  }
+  // Клавиатура, экран и лоток выдачи
+  k.box(w * 0.32, 1.18, d / 2 + 0.01, 0.18, 0.14, 0.02, scr);
+  k.box(w * 0.32, 0.94, d / 2 + 0.01, 0.16, 0.18, 0.02, trim);
+  k.box(-w * 0.12, 0.12, d / 2 + 0.01, w * 0.58, 0.24, 0.03, trim);
+  return k.done();
+}
+
+function chuckRack(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  const sil = mat('#cbd5e1', 'matte'), st = mat('#64748b', 'metal'), dk = mat('#334155', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.03), 0, sz * (d / 2 - 0.03), 0.05, h, 0.05, sil);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.22 + i * 0.44;
+    k.box(0, y, 0, w, 0.04, d, sil);
+    if (i < 3) {
+      for (const cx of [-w * 0.3, 0, w * 0.3]) {
+        k.cyl(cx, y + 0.04, 0, 0.15, 0.11, st, { seg: 12 });
+        k.cyl(cx, y + 0.15, 0, 0.045, 0.02, dk, { seg: 8 });
+      }
+    }
+  }
+  return k.done();
+}
+
+function yellowRack(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, bays = Math.max(1, Math.round(w / 1.9));
+  const yel = mat('#facc15', 'matte'), deck = mat('#d6c29f', 'matte'), bx = mat('#c69c6d', 'matte'), bl = mat('#2563eb', 'matte'), gr = mat('#64748b', 'matte');
+  for (let b = 0; b <= bays; b++) {
+    const x = -w / 2 + (w * b) / bays;
+    for (const sz of [-1, 1]) k.box(x, 0, sz * (d / 2 - 0.03), 0.055, h, 0.055, yel);
+    k.box(x, h * 0.5, 0, 0.03, 0.04, d - 0.08, yel);
+  }
+  for (let i = 0; i < 4; i++) {
+    const y = 0.22 + i * ((h - 0.42) / 3);
+    for (const sz of [-1, 1]) k.box(0, y, sz * (d / 2 - 0.03), w, 0.065, 0.04, yel);
+    k.box(0, y + 0.05, 0, w - 0.06, 0.02, d - 0.08, deck);
+    if (i < 3) {
+      for (let b = 0; b < bays; b++) {
+        const cx = -w / 2 + (w * (b + 0.5)) / bays;
+        k.box(cx - 0.42, y + 0.07, 0, 0.48, 0.3, d * 0.72, bx);
+        k.box(cx + 0.12, y + 0.07, 0, 0.38, 0.24, d * 0.68, (b + i) % 2 ? bl : gr);
+        k.box(cx + 0.56, y + 0.07, 0, 0.34, 0.28, d * 0.7, bx);
+      }
+    }
+  }
+  return k.done();
+}
+
+function blueRedCart(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const bl = mat('#2563eb', 'matte'), red = mat('#dc2626', 'matte'), st = mat(STEEL, 'metal');
+  addCasters(k, w, d);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.03), 0.09, sz * (d / 2 - 0.03), 0.04, 0.74, 0.04, bl);
+  k.box(0, 0.2, 0, w, 0.04, d, bl);
+  k.box(0, 0.8, 0, w, 0.05, d, bl);
+  for (const bx of [-w * 0.24, w * 0.24]) k.box(bx, 0.85, 0, w * 0.42, 0.08, d * 0.82, red);
+  k.box(w / 2 + 0.04, 0.84, 0, 0.04, 0.03, d * 0.75, st);
+  return k.done();
+}
+
+function cmmCart(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const bl = mat('#2563eb', 'matte'), st = mat(STEEL, 'metal');
+  addCasters(k, w, d);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.03), 0.09, sz * (d / 2 - 0.03), 0.04, 0.76, 0.04, bl);
+  k.box(0, 0.2, 0, w, 0.04, d, bl);
+  k.box(0, 0.82, 0, w, 0.06, d, bl);
+  k.box(w / 2 + 0.04, 0.86, 0, 0.04, 0.03, d * 0.75, st);
+  const g = k.done();
+  const tx = textTexture('NO HEAVY', { color: '#fef08a', bg: '#1e3a8a', font: '900 54px Arial, sans-serif', pad: 12 });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.74, 0.14), new THREE.MeshBasicMaterial({ map: tx.t, side: THREE.DoubleSide }));
+  sign.position.set(0, 0.74, d / 2 + 0.015);
+  g.add(sign);
+  return g;
+}
+
+function forklift(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const yel = mat('#eab308', 'matte'), blk = mat('#1f2937', 'matte'), st = mat('#475569', 'metal'), red = mat('#dc2626', 'matte');
+  // 4 колеса
+  for (const [wx, r] of [[-0.52, 0.22], [0.22, 0.26]]) for (const wz of [-d / 2 + 0.1, d / 2 - 0.1]) {
+    k.cyl(wx, r, wz, r, 0.16, blk, { rot: [Math.PI / 2, 0, 0], seg: 12 });
+  }
+  // Корпус и противовес + кресло + руль + защитная клетка (ROPS)
+  k.box(-0.22, 0.22, 0, 1.28, 0.56, d - 0.18, yel, { r: 0.04 });
+  k.box(-0.82, 0.28, 0, 0.28, 0.68, d - 0.2, blk, { r: 0.04 });
+  k.box(-0.34, 0.78, 0, 0.44, 0.12, 0.44, blk);
+  k.box(-0.54, 0.9, 0, 0.1, 0.44, 0.42, blk);
+  k.cyl(0.06, 0.92, 0, 0.03, 0.4, blk, { rot: [0, 0, 0.35], seg: 8 });
+  for (const sx of [-0.66, 0.18]) for (const sz of [-d / 2 + 0.14, d / 2 - 0.14]) k.box(sx, 0.78, sz, 0.05, 1.26, 0.05, blk);
+  k.box(-0.24, 2.02, 0, 0.92, 0.06, d - 0.22, blk);
+  k.cyl(-0.62, 2.1, 0, 0.055, 0.1, red, { seg: 8 });
+  // Мачта и вилы спереди (+X)
+  for (const sz of [-0.24, 0.24]) k.box(0.42, 0.18, sz, 0.09, 1.94, 0.09, blk);
+  k.box(0.42, 1.96, 0, 0.08, 0.08, 0.58, blk);
+  k.box(0.5, 0.12, 0, 0.06, 0.46, 0.78, st);
+  for (const sz of [-0.22, 0.22]) k.box(0.84, 0.07, sz, 0.76, 0.045, 0.11, st);
+  return k.done();
+}
+
+function coolantDrums(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const pal = mat('#eab308', 'matte'), blk = mat('#1f2937', 'matte'), bl = mat('#1d4ed8', 'matte'), rib = mat('#1e40af', 'matte');
+  k.box(0, 0, 0, w, 0.12, d, pal);
+  k.box(0, 0.12, 0, w - 0.06, 0.02, d - 0.06, blk);
+  for (const cx of [-w * 0.25, w * 0.25]) {
+    k.cyl(cx, 0.14, 0, 0.28, 0.84, bl, { seg: 14 });
+    k.cyl(cx, 0.42, 0, 0.292, 0.03, rib, { seg: 14 });
+    k.cyl(cx, 0.7, 0, 0.292, 0.03, rib, { seg: 14 });
+  }
+  return k.done();
+}
+
+function palletJack() {
+  const k = new Kit(), org = mat('#f97316', 'matte'), blk = mat('#1f2937', 'matte'), st = mat(STEEL, 'metal');
+  for (const sz of [-0.18, 0.18]) {
+    k.box(0.18, 0.08, sz, 1.12, 0.055, 0.15, org);
+    k.cyl(0.62, 0.04, sz, 0.04, 0.08, blk, { rot: [Math.PI / 2, 0, 0], seg: 8 });
+  }
+  k.box(-0.46, 0.08, 0, 0.24, 0.36, 0.48, org);
+  k.cyl(-0.52, 0.09, 0, 0.09, 0.16, blk, { rot: [Math.PI / 2, 0, 0], seg: 10 });
+  k.cyl(-0.56, 0.42, 0, 0.025, 0.74, st, { rot: [0, 0, 0.18], seg: 8 });
+  k.box(-0.64, 1.12, 0, 0.04, 0.04, 0.28, blk);
+  return k.done();
+}
+
+function grinderTable(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const red = mat('#dc2626', 'matte'), wood = mat('#c8a278', 'matte'), dk = mat('#334155', 'matte'), wh = mat('#cbd5e1', 'matte');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04), 0.05, 0.84, 0.05, red);
+  k.box(0, 0.22, 0, w - 0.06, 0.035, d - 0.06, red);
+  k.box(0, 0.84, 0, w, 0.045, d, wood);
+  // Два заточных станка на столешнице
+  for (const gx of [-0.2, 0.2]) {
+    k.box(gx, 0.885, 0, 0.16, 0.16, 0.18, dk);
+    for (const side of [-0.12, 0.12]) k.cyl(gx + side, 1.0, 0, 0.085, 0.03, wh, { rot: [0, 0, Math.PI / 2], seg: 10 });
+  }
+  return k.done();
+}
+
+function manualCabSet(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000;
+  const gr = mat('#94a3b8', 'matte'), dk = mat('#334155', 'matte'), bl = mat('#2563eb', 'matte'), blk = mat('#1f2937', 'matte'), st = mat(STEEL, 'metal');
+  // Серый шкаф (слева)
+  k.box(-w * 0.28, 0, 0, 0.94, 1.85, 0.54, gr);
+  k.box(-w * 0.28, 0.04, 0.275, 0.015, 1.76, 0.01, dk);
+  for (const q of [-0.04, 0.04]) k.box(-w * 0.28 + q, 0.95, 0.285, 0.016, 0.15, 0.02, st);
+  // Синий бак для переработки (в центре)
+  k.box(0.18, 0, 0.02, 0.44, 0.76, 0.42, bl);
+  k.box(0.18, 0.76, 0.02, 0.46, 0.04, 0.44, dk);
+  // Маленькая чёрная тележка (справа)
+  const cx = w * 0.34;
+  for (const sx of [-0.24, 0.24]) for (const sz of [-0.18, 0.18]) k.box(cx + sx, 0.06, sz, 0.035, 0.74, 0.035, blk);
+  k.box(cx, 0.2, 0, 0.54, 0.04, 0.42, blk);
+  k.box(cx, 0.78, 0, 0.54, 0.04, 0.42, blk);
+  return k.done();
+}
+
 const BUILD = {
   lathe, mori, lynx300, feeler, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
   recDesk, xmasTree, santaFig, displayCab, grandClock, officePrinter, fmwBanner, visChair, officeDesk, officeLDesk, lunchTable, lunchFridge, lunchCounter,
+  wsBlackWood, redCabChest, wsBlueCart, wsGreyDesk, blackBinCart, wsVidmar, greyDeskToolbox, redToolCab, redShelf, greyLightBench, redRollCart, wsFeelerDesk,
+  greyCab, toolVending, chuckRack, yellowRack, blueRedCart, cmmCart, forklift, coolantDrums, palletJack, grinderTable, manualCabSet,
   hwacheon: () => decode(MESH.hwacheon, cad('paint')),
 };
 

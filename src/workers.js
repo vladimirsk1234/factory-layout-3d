@@ -168,6 +168,15 @@ export function buildWorkers(scene, staticObs = []) {
   sit(rec);
   const mgr = makePerson(25, false); sit(mgr);
 
+  // 3e. Дружелюбный оператор на табурете рядом с PUMA 2600 (машет рукой)
+  const stool = new THREE.Group();
+  const stoolLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.52, 8), M('#334155')); stoolLeg.position.y = 0.26;
+  const stoolTop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 12), M('#dc2626')); stoolTop.position.y = 0.53;
+  stool.add(stoolLeg, stoolTop); stool.position.set(500 * IN, 0, 818 * IN); group.add(stool);
+  const p26Sitter = makePerson(31, false);
+  p26Sitter.root.position.set(500 * IN, -0.32, 818 * IN); p26Sitter.root.rotation.y = Math.PI * 0.25;
+  sit(p26Sitter);
+
   // Сидячие рабочие, привязанные к своей редактируемой мебели (двигаются и поворачиваются вместе с ней!)
   const seatedAnchors = [
     { p: rec, id: 'rec_desk', lx: -0.15, lz: -0.23, lr: Math.PI / 2, y: -0.34 },
@@ -338,6 +347,9 @@ export function buildWorkers(scene, staticObs = []) {
     tr2.rArm.sh.rotation.x = -0.6 + Math.cos(tSec * 1.5) * 0.18; tr2.rArm.elbow.rotation.x = -0.6; tr2.head.rotation.y = Math.sin(tSec * 0.8) * 0.3;
     diner1.rArm.sh.rotation.x = -0.5 - Math.max(0, Math.sin(tSec * 1.4)) * 0.5; diner1.rArm.elbow.rotation.x = -0.7 - Math.max(0, Math.sin(tSec * 1.4)) * 0.5;
     diner2.lArm.sh.rotation.x = -0.5 - Math.max(0, Math.sin(tSec * 1.2 + 1.5)) * 0.45; diner2.lArm.elbow.rotation.x = -0.7 - Math.max(0, Math.sin(tSec * 1.2 + 1.5)) * 0.45;
+    p26Sitter.head.rotation.y = Math.sin(tSec * 0.9) * 0.35;
+    p26Sitter.rArm.sh.rotation.x = -1.65; p26Sitter.rArm.sh.rotation.z = -0.35 + Math.sin(tSec * 3.4) * 0.22; p26Sitter.rArm.elbow.rotation.x = -0.5;
+    p26Sitter.lArm.sh.rotation.x = -0.35; p26Sitter.lArm.elbow.rotation.x = -0.6;
     wrPerson.head.rotation.x = 0.3 + Math.sin(tSec * 0.8) * 0.06;
     rec.head.rotation.y = Math.sin(tSec * 0.7) * 0.25;
     rec.lArm.sh.rotation.x = -0.55; rec.lArm.elbow.rotation.x = -0.65 + Math.sin(tSec * 4.0) * 0.06;

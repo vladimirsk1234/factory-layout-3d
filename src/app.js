@@ -6,7 +6,7 @@ import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 import { buildWorkers } from './workers.js';
 
-const KEY = 'fmw-layout-v8', SAVED = 'fmw-layout-saved-v8', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v9', SAVED = 'fmw-layout-saved-v9', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
@@ -22,8 +22,8 @@ function clean(raw, skip) {
       if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
       const entry = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
       if (s.deleted) entry.deleted = true;
-      if (it.off && Number.isFinite(s.w) && s.w >= 200) entry.w = s.w;
-      if (it.off && Number.isFinite(s.d) && s.d >= 200) entry.d = s.d;
+      if ((it.off || it.dup) && Number.isFinite(s.w) && s.w >= 200) entry.w = s.w;
+      if ((it.off || it.dup) && Number.isFinite(s.d) && s.d >= 200) entry.d = s.d;
       st[it.id] = entry;
     }
     for (const [id, s] of Object.entries(raw)) {
@@ -397,7 +397,7 @@ function infoUI() {
   ${editing && !lk ? `<div class="rot-box"><div class="rot"><button data-r="90" aria-label="Rotate 90° left">↺ 90° Left</button><button data-r="180" aria-label="Rotate 180°">↻ 180°</button><button data-r="-90" aria-label="Rotate 90° right">↻ 90° Right</button></div><div class="rot-fine"><button data-r="15" aria-label="Rotate 15° left">↺ 15°</button><button data-r="-15" aria-label="Rotate 15° right">↻ 15°</button></div><div class="act-row">${i.dup ? '<button data-a="dup" class="dup-btn">Duplicate</button>' : ''}<button data-a="del" class="del-btn" aria-label="Delete item">Delete</button></div></div>` : ''}
   <span class="tag" style="background:${e.c}" title="${e.d}">size: ${e.t}</span>${i.plan ? '<span class="tag" style="background:#dc2626">space cleared, machine not delivered yet</span>' : ''}
   <div class="dims"><div><small>Length</small><b>${L(s.w)}</b></div><div><small>Depth</small><b>${L(s.d)}</b></div><div><small>Height</small><b>${L(s.h)}</b></div></div>
-  ${editing && i.off ? `<h4>Resize (mm)</h4><div class="ctl"><label>Length, mm<input data-sz="w" type="number" step="50" min="200" max="6000" value="${s.w}"></label><label>Depth, mm<input data-sz="d" type="number" step="50" min="200" max="6000" value="${s.d}"></label></div>` : ''}
+  ${editing && (i.off || i.dup) ? `<h4>Resize (mm)</h4><div class="ctl"><label>Length, mm<input data-sz="w" type="number" step="50" min="200" max="8000" value="${s.w}"></label><label>Depth, mm<input data-sz="d" type="number" step="50" min="200" max="8000" value="${s.d}"></label></div>` : ''}
   ${s.conv ? `<p>The conveyor adds ${L(s.conv.len)} to the length.</p>` : ''}${i.ls ? `<p>Outline on the drawing: ${L(i.ls[0])} × ${L(i.ls[1])}.</p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}
   ${i.variants ? `<h4>Model variant</h4><select data-v${dis}>${i.variants.map((v) => `<option value="${v.k}"${v.k === st.v ? ' selected' : ''}>${esc(v.t)}</option>`).join('')}</select>` : ''}
   ${lk ? '' : `<h4>Position and rotation</h4><div class="ctl"><label>from left edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="x" type="number"${dis} value="${inUnit(x)}"></label><label>from top edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="z" type="number"${dis} value="${inUnit(z)}"></label><label>angle, °<br><input data-p="r" type="number" step="5"${dis} value="${+st.r.toFixed(1)}"></label></div>
@@ -420,7 +420,7 @@ const ACT = {
   in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel), del: () => removeItem(sel),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
-    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 8, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 9, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     ui(); toast(kept ? 'Saved in this browser and as fmw-layout.json' : 'Saved as fmw-layout.json. This browser does not allow storage');
   },
   saved: () => { const q = read(SAVED); if (q) replace(q, 'Saved arrangement opened. Press Edit to change it'); },
@@ -434,7 +434,7 @@ document.addEventListener('click', (e) => {
 });
 $('#info').addEventListener('change', (e) => {
   const t = e.target; if (!editing) return; if (t.matches('[data-v]')) { const b = snap(); state[sel].v = t.value; sync(sel); commit(b); return; }
-  if (t.dataset.sz) { const v = Math.round(parseFloat(t.value)); if (Number.isFinite(v)) edit(sel, (s) => { s[t.dataset.sz] = Math.max(200, Math.min(6000, v)); }); infoUI(); return; }
+  if (t.dataset.sz) { const v = Math.round(parseFloat(t.value)); if (Number.isFinite(v)) edit(sel, (s) => { s[t.dataset.sz] = Math.max(200, Math.min(8000, v)); }); infoUI(); return; }
   const k = t.dataset.p, v = parseFloat(t.value); if (!k || !Number.isFinite(v)) { infoUI(); return; }
   edit(sel, (s) => { if (k === 'r') turn(sel, s, v); else { const c = cornerOf(sel)[k === 'x' ? 0 : 1]; s[k] = Math.max(0, Math.min((k === 'x' ? STRUCT.w : STRUCT.h) * IN, s[k] + (pref.unit === 'in' ? v * IN : v / 1000) - c)); } }); infoLive();
 });
