@@ -850,9 +850,37 @@ function lunchCounter(s) {
   return k.done();
 }
 
+function officeLDesk() {
+  const k = new Kit();
+  const topM = mat('#c8a278', 'matte'), legM = mat('#334155', 'matte'), pedM = mat('#475569', 'matte');
+  const scrM = mat('#1e293b', 'matte'), glowM = mat('#38bdf8', 'glow'), chM = mat('#1f2937', 'matte'), stM = mat('#cbd5e1', 'matte');
+  // Плоская L-образная столешница на высоте 0.72 м (без высокой стойки-ресепшн!)
+  k.box(0.64, 0.7, 0, 0.76, 0.04, 2.28, topM);
+  k.box(-0.38, 0.7, 0.78, 1.32, 0.04, 0.72, topM);
+  // Металлические ножки и царги
+  for (const [lx, lz] of [[0.98, -1.08], [0.3, -1.08], [0.98, 1.08], [-0.98, 1.08], [-0.98, 0.46]]) k.box(lx, 0, lz, 0.05, 0.7, 0.05, legM);
+  k.box(0.96, 0.24, 0, 0.03, 0.44, 2.14, legM);
+  k.box(-0.34, 0.24, 1.08, 1.24, 0.44, 0.03, legM);
+  // Выкатная тумба с 3 ящиками под боковым крылом
+  k.box(-0.74, 0.04, 0.78, 0.44, 0.64, 0.58, pedM);
+  for (let i = 0; i < 3; i++) k.box(-0.74, 0.16 + i * 0.2, 0.485, 0.28, 0.02, 0.02, stM);
+  // Монитор, клавиатура, мышь на основном крыле + ноутбук на боковом крыле
+  k.box(0.76, 0.74, -0.22, 0.14, 0.02, 0.18, scrM);
+  k.box(0.78, 0.76, -0.22, 0.04, 0.18, 0.05, scrM);
+  k.box(0.74, 0.84, -0.22, 0.03, 0.36, 0.62, scrM);
+  k.box(0.72, 0.86, -0.22, 0.01, 0.31, 0.57, glowM);
+  k.box(0.46, 0.74, -0.22, 0.15, 0.02, 0.44, scrM);
+  k.box(0.46, 0.74, 0.1, 0.1, 0.025, 0.07, scrM);
+  k.box(-0.18, 0.74, 0.78, 0.36, 0.02, 0.26, scrM);
+  // Эргономичное чёрное кресло в углу L-стола
+  k.cyl(-0.12, 0.04, -0.22, 0.24, 0.04, legM, { seg: 10 }); k.cyl(-0.12, 0.08, -0.22, 0.035, 0.36, legM, { seg: 8 });
+  k.box(-0.12, 0.44, -0.22, 0.46, 0.07, 0.46, chM); k.box(-0.32, 0.51, -0.22, 0.07, 0.54, 0.44, chM);
+  return k.done();
+}
+
 const BUILD = {
   lathe, mori, lynx300, feeler, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
-  recDesk, xmasTree, santaFig, displayCab, grandClock, officePrinter, fmwBanner, visChair, officeDesk, lunchTable, lunchFridge, lunchCounter,
+  recDesk, xmasTree, santaFig, displayCab, grandClock, officePrinter, fmwBanner, visChair, officeDesk, officeLDesk, lunchTable, lunchFridge, lunchCounter,
   hwacheon: () => decode(MESH.hwacheon, cad('paint')),
 };
 

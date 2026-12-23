@@ -6,7 +6,7 @@ import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 import { buildWorkers } from './workers.js';
 
-const KEY = 'fmw-layout-v7', SAVED = 'fmw-layout-saved-v7', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v8', SAVED = 'fmw-layout-saved-v8', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
@@ -21,6 +21,7 @@ function clean(raw, skip) {
       const s = raw[it.id];
       if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
       const entry = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+      if (s.deleted) entry.deleted = true;
       if (it.off && Number.isFinite(s.w) && s.w >= 200) entry.w = s.w;
       if (it.off && Number.isFinite(s.d) && s.d >= 200) entry.d = s.d;
       st[it.id] = entry;
@@ -39,7 +40,7 @@ const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch 
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 let state = clean(read(KEY));
 const itemOf = (id) => byId[id] || (state[id]?.cloneOf && byId[state[id].cloneOf] ? { ...byId[state[id].cloneOf], id, name: state[id].name } : null);
-const allItems = () => [...ITEMS, ...Object.keys(state).filter((id) => !byId[id]).map(itemOf).filter(Boolean)];
+const allItems = () => [...ITEMS, ...Object.keys(state).filter((id) => !byId[id]).map(itemOf).filter(Boolean)].filter((i) => !state[i.id]?.deleted);
 const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), over: true, workers: true, ...read(PREF) };
 let mode = 'orbit', editing = false, sel = null, undo = [], redo = [];
 const snap = () => JSON.stringify(state);
@@ -47,7 +48,7 @@ function commit(before) {
   if (before === snap()) return;
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; write(KEY, state); ui();
 }
-function restore(json) { state = clean(JSON.parse(json)); if (sel && !state[sel]) sel = null; write(KEY, state); syncAll(); ui(); }
+function restore(json) { state = clean(JSON.parse(json)); if (sel && (!state[sel] || state[sel].deleted)) sel = null; write(KEY, state); syncAll(); ui(); }
 
 // ---------- Сцена ----------
 // Кадр рисуется сразу на экран, без постобработки: её буферы HalfFloat ×4 MSAA вместе с картой теней 4096 роняли контекст WebGL
@@ -132,16 +133,16 @@ function sync(id, skipNav = false) {
   if (!state[id]) return;
   const st = state[id];
   if (!nodes[id] || nodes[id].variant !== st.v || nodes[id].sw !== st.w || nodes[id].sd !== st.d) build(itemOf(id));
-  const n = nodes[id], s = state[id];
-  n.g.position.set(s.x, 0, s.z); n.g.rotation.y = THREE.MathUtils.degToRad(s.r); n.g.visible = !s.hide;
+  const n = nodes[id], s = state[id], vis = !s.hide && !s.deleted;
+  n.g.position.set(s.x, 0, s.z); n.g.rotation.y = THREE.MathUtils.degToRad(s.r); n.g.visible = vis;
   const sl = bld.slabs[id];
-  if (sl) { sl.position.set(s.x, 0, s.z); sl.rotation.y = THREE.MathUtils.degToRad(s.r - sl.userData.r0); sl.visible = !s.hide; }
+  if (sl) { sl.position.set(s.x, 0, s.z); sl.rotation.y = THREE.MathUtils.degToRad(s.r - sl.userData.r0); sl.visible = vis; }
   n.polys = transformRects(n.rects, s); measureCache = null; renderer.shadowMap.needsUpdate = true;
   if (!skipNav) workers.rebuildRoutes(state, nodes);
   redraw();
 }
 function syncAll() {
-  for (const id of Object.keys(nodes)) if (!state[id]) { scene.remove(nodes[id].g); nodes[id].g.traverse((o) => o.geometry?.dispose()); delete nodes[id]; }
+  for (const id of Object.keys(nodes)) if (!state[id] || state[id].deleted) { scene.remove(nodes[id].g); nodes[id].g.traverse((o) => o.geometry?.dispose()); delete nodes[id]; if (bld.slabs[id]) bld.slabs[id].visible = false; }
   allItems().forEach((i) => sync(i.id, true));
   workers.rebuildRoutes(state, nodes);
 }
@@ -348,7 +349,19 @@ function setEditing(v) {
   toast(v ? 'Edit mode: drag machines to move them, Q / E to rotate' : 'Edit mode is off. Machines are locked');
 }
 // Заменяет расстановку целиком; отменяется одним шагом
-function replace(next, msg) { const b = snap(); state = clean(next); if (sel && !state[sel]) sel = null; syncAll(); commit(b); toast(msg); }
+function removeItem(id) {
+  const it = itemOf(id), s = state[id];
+  if (!editing || !it || !s || it.lock) return;
+  const b = snap(), nm = it.name;
+  if (s.cloneOf) delete state[id];
+  else state[id].deleted = true;
+  if (nodes[id]) { scene.remove(nodes[id].g); nodes[id].g.traverse((o) => o.geometry?.dispose()); delete nodes[id]; }
+  if (bld.slabs[id]) bld.slabs[id].visible = false;
+  sel = null; measureCache = null; renderer.shadowMap.needsUpdate = true;
+  workers.rebuildRoutes(state, nodes);
+  commit(b); redraw(); toast(`Deleted ${nm}`);
+}
+function replace(next, msg) { const b = snap(); state = clean(next); if (sel && (!state[sel] || state[sel].deleted)) sel = null; syncAll(); commit(b); toast(msg); }
 const norm = (r) => { r = ((r % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
 const turn = (id, s, deg) => Object.assign(s, rotateAroundCenter(nodes[id].rects, s, norm(deg)));
 const rotate = (id, d) => edit(id, (s) => { turn(id, s, s.r + d); });
@@ -381,7 +394,7 @@ function infoUI() {
   const o = $('#info'); o.hidden = !sel; document.body.classList.toggle('has-info', !!sel); if (!sel) return;
   const i = itemOf(sel), n = nodes[sel], s = n.spec, st = state[sel], e = CONF[i.conf], [x, z] = cornerOf(sel), lk = i.lock, dis = editing ? '' : ' disabled';
   o.innerHTML = `<button class="x" data-a="close" aria-label="Close">×</button><h2>${esc(i.name)}</h2><p>${esc(s.model)} · ${esc(i.type)}</p>
-  ${editing && !lk ? `<div class="rot-box"><div class="rot"><button data-r="90" aria-label="Rotate 90° left">↺ 90° Left</button><button data-r="180" aria-label="Rotate 180°">↻ 180°</button><button data-r="-90" aria-label="Rotate 90° right">↻ 90° Right</button></div><div class="rot-fine"><button data-r="15" aria-label="Rotate 15° left">↺ 15°</button><button data-r="-15" aria-label="Rotate 15° right">↻ 15°</button></div>${i.dup ? '<button data-a="dup" class="dup-btn">Duplicate</button>' : ''}</div>` : ''}
+  ${editing && !lk ? `<div class="rot-box"><div class="rot"><button data-r="90" aria-label="Rotate 90° left">↺ 90° Left</button><button data-r="180" aria-label="Rotate 180°">↻ 180°</button><button data-r="-90" aria-label="Rotate 90° right">↻ 90° Right</button></div><div class="rot-fine"><button data-r="15" aria-label="Rotate 15° left">↺ 15°</button><button data-r="-15" aria-label="Rotate 15° right">↻ 15°</button></div><div class="act-row">${i.dup ? '<button data-a="dup" class="dup-btn">Duplicate</button>' : ''}<button data-a="del" class="del-btn" aria-label="Delete item">Delete</button></div></div>` : ''}
   <span class="tag" style="background:${e.c}" title="${e.d}">size: ${e.t}</span>${i.plan ? '<span class="tag" style="background:#dc2626">space cleared, machine not delivered yet</span>' : ''}
   <div class="dims"><div><small>Length</small><b>${L(s.w)}</b></div><div><small>Depth</small><b>${L(s.d)}</b></div><div><small>Height</small><b>${L(s.h)}</b></div></div>
   ${editing && i.off ? `<h4>Resize (mm)</h4><div class="ctl"><label>Length, mm<input data-sz="w" type="number" step="50" min="200" max="6000" value="${s.w}"></label><label>Depth, mm<input data-sz="d" type="number" step="50" min="200" max="6000" value="${s.d}"></label></div>` : ''}
@@ -404,10 +417,10 @@ function ui() {
 }
 const setPref = (k, v) => { pref[k] = v; if (k === 'list') resize(); write(PREF, pref); measureCache = null; ui(); };
 const ACT = {
-  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel),
+  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel), del: () => removeItem(sel),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
-    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 5, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 8, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     ui(); toast(kept ? 'Saved in this browser and as fmw-layout.json' : 'Saved as fmw-layout.json. This browser does not allow storage');
   },
   saved: () => { const q = read(SAVED); if (q) replace(q, 'Saved arrangement opened. Press Edit to change it'); },
@@ -436,7 +449,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { select(null); return; }
   if (mode === 'walk') { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); redraw(); return; }
   if (!sel || !editing) return; const st = (e.shiftKey ? 10 : 1) * IN, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.code];
-  if (mv) { e.preventDefault(); edit(sel, (s) => { s.x += mv[0]; s.z += mv[1]; }); } else if (e.code === 'KeyQ') rotate(sel, e.shiftKey ? 90 : 15); else if (e.code === 'KeyE') rotate(sel, e.shiftKey ? -90 : -15);
+  if (mv) { e.preventDefault(); edit(sel, (s) => { s.x += mv[0]; s.z += mv[1]; }); } else if (e.code === 'KeyQ') rotate(sel, e.shiftKey ? 90 : 15); else if (e.code === 'KeyE') rotate(sel, e.shiftKey ? -90 : -15); else if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); removeItem(sel); }
 });
 $$('#pad button').forEach((b) => { b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); keys.add(b.dataset.k); redraw(); }; b.onpointerup = b.onpointercancel = () => keys.delete(b.dataset.k); });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('resize', () => { resize(); ui(); });

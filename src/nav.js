@@ -35,7 +35,7 @@ export function createNav(staticObs) {
 
     livePolys = [];
     for (const id in nodes) {
-      const s = state[id]; if (!s || s.hide) continue;
+      const s = state[id]; if (!s || s.hide || s.deleted) continue;
       const n = nodes[id]; if (n.it.plan) continue; // будущие станки ещё не стоят, но для маршрутов ниже учтём
       livePolys.push({ id, polys: n.polys });
       const b = bounds(n.polys);

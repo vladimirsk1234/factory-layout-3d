@@ -180,7 +180,7 @@ export function buildWorkers(scene, staticObs = []) {
   // Сидячие рабочие, привязанные к своей редактируемой мебели (двигаются и поворачиваются вместе с ней!)
   const seatedAnchors = [
     { p: rec, id: 'rec_desk', lx: -0.15, lz: -0.23, lr: Math.PI / 2, y: -0.34 },
-    { p: mgr, id: 'off_desk4', lx: -0.56, lz: 0, lr: Math.PI / 2, y: -0.34 },
+    { p: mgr, id: 'off_ldesk2', lx: -0.12, lz: -0.22, lr: Math.PI / 2, y: -0.34 },
     { p: diner1, id: 'lunch_table', lx: -0.5, lz: -0.76, lr: 0, y: -0.34 },
     { p: diner2, id: 'lunch_table', lx: 0.5, lz: 0.76, lr: Math.PI, y: -0.34 },
   ];
@@ -266,7 +266,7 @@ export function buildWorkers(scene, staticObs = []) {
     if (!group.visible) return;
 
     for (const o of anchored) {
-      const s = state?.[o.id], vis = !!s && !s.hide;
+      const s = state?.[o.id], vis = !!s && !s.hide && !s.deleted;
       o.p.root.visible = vis;
       if (o.doorMesh) o.doorMesh.visible = vis;
       if (!vis) continue;
@@ -342,7 +342,7 @@ export function buildWorkers(scene, staticObs = []) {
     wrDoor.rotation.y = Math.max(0, Math.sin(tSec * 0.45)) * 0.35;
 
     for (const sa of seatedAnchors) {
-      const s = state?.[sa.id], vis = !!s && !s.hide;
+      const s = state?.[sa.id], vis = !!s && !s.hide && !s.deleted;
       sa.p.root.visible = vis; if (!vis) continue;
       const [wx, wz] = rotatePoint(sa.lx, sa.lz, s.r);
       sa.p.root.position.set(s.x + wx, sa.y, s.z + wz);
