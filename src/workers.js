@@ -177,7 +177,7 @@ export function buildWorkers(scene, staticObs = []) {
   const blondeM = M('#facc15');
   rec.head.traverse((o) => { if (o.isMesh && o.geometry === gHair) o.material = blondeM; });
   const blondePonytail = new THREE.Mesh(gBun, blondeM); blondePonytail.position.set(0, 0.02, -0.12); rec.head.add(blondePonytail);
-  rec.root.position.set(1726 * IN, -0.34, 492 * IN); rec.root.rotation.y = Math.PI; sit(rec);
+  rec.root.position.set(1698 * IN, -0.34, 518 * IN); rec.root.rotation.y = Math.PI / 2; sit(rec);
   const mgr = makePerson(25, false); mgr.root.position.set(1878 * IN, -0.34, 675 * IN); mgr.root.rotation.y = Math.PI / 2; sit(mgr);
 
   // 4) Ходящие по A*-маршрутам рабочие (5 человек → итого 31)
