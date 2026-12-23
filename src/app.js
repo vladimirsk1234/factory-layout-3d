@@ -1,28 +1,38 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { DIRS, IN, bounds, fmtLen, nearest, overlaps, rectPoly, rotatePoint, transformRects } from './geom.js';
+import { DIRS, IN, bounds, fmtLen, nearest, overlaps, rectPoly, rotateAroundCenter, rotatePoint, transformRects } from './geom.js';
 import { CONF, ITEMS, STRUCT, byId, defaultState, footprint, specOf } from './data.js';
 import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 
-const KEY = 'fmw-layout-v2', SAVED = 'fmw-layout-saved-v2', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v3', SAVED = 'fmw-layout-saved-v3', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
 
 // ---------- Состояние ----------
-function clean(raw) {
+const MIGRATE_SKIP = new Set(['fixshelf', 'ibarmia', 'l2100']);
+function clean(raw, skip) {
   const st = defaultState();
-  if (raw && typeof raw === 'object') for (const it of ITEMS) {
-    const s = raw[it.id];
-    if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
-    st[it.id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+  if (raw && typeof raw === 'object') {
+    for (const it of ITEMS) {
+      if (skip?.has(it.id)) continue;
+      const s = raw[it.id];
+      if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
+      st[it.id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+    }
+    for (const [id, s] of Object.entries(raw)) {
+      if (byId[id] || !s || !s.cloneOf || !byId[s.cloneOf]?.dup || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
+      st[id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, cloneOf: s.cloneOf, name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : `${byId[s.cloneOf].name} copy` };
+    }
   }
   return st;
 }
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-let state = clean(read(KEY));
+let state = read(KEY) ? clean(read(KEY)) : clean(read('fmw-layout-v2'), MIGRATE_SKIP);
+const itemOf = (id) => byId[id] || (state[id]?.cloneOf && byId[state[id].cloneOf] ? { ...byId[state[id].cloneOf], id, name: state[id].name } : null);
+const allItems = () => [...ITEMS, ...Object.keys(state).filter((id) => !byId[id]).map(itemOf).filter(Boolean)];
 const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), over: true, ...read(PREF) };
 let mode = 'orbit', editing = false, sel = null, undo = [], redo = [];
 const snap = () => JSON.stringify(state);
@@ -30,7 +40,7 @@ function commit(before) {
   if (before === snap()) return;
   undo.push(before); if (undo.length > 100) undo.shift(); redo = []; write(KEY, state); ui();
 }
-function restore(json) { state = clean(JSON.parse(json)); write(KEY, state); syncAll(); ui(); }
+function restore(json) { state = clean(JSON.parse(json)); if (sel && !state[sel]) sel = null; write(KEY, state); syncAll(); ui(); }
 
 // ---------- Сцена ----------
 // Кадр рисуется сразу на экран, без постобработки: её буферы HalfFloat ×4 MSAA вместе с картой теней 4096 роняли контекст WebGL
@@ -102,18 +112,22 @@ function build(it) {
   nodes[it.id] = { it, spec, rects, g, fills, rings, variant: state[it.id].v, polys: [] };
 }
 function sync(id) {
-  if (nodes[id]?.variant !== state[id].v || !nodes[id]) build(byId[id]);
+  if (!state[id]) return;
+  if (nodes[id]?.variant !== state[id].v || !nodes[id]) build(itemOf(id));
   const n = nodes[id], s = state[id];
   n.g.position.set(s.x, 0, s.z); n.g.rotation.y = THREE.MathUtils.degToRad(s.r); n.g.visible = !s.hide;
   n.polys = transformRects(n.rects, s); measureCache = null; renderer.shadowMap.needsUpdate = true; redraw();
 }
-const syncAll = () => ITEMS.forEach((i) => sync(i.id));
+function syncAll() {
+  for (const id of Object.keys(nodes)) if (!state[id]) { scene.remove(nodes[id].g); nodes[id].g.traverse((o) => o.geometry?.dispose()); delete nodes[id]; }
+  allItems().forEach((i) => sync(i.id));
+}
 
 // ---------- Расстояния ----------
 const toM = (r) => [rectPoly(r.map((v) => v * IN))];
 const WALLS = [...STRUCT.walls.map((w) => ({ name: 'wall', wall: 1, polys: toM(w.slice(0, 4)) })), ...STRUCT.rooms.map((r) => ({ name: r.name || 'wall', wall: 1, polys: toM(r.r) }))];
 const POSTS = STRUCT.posts.map((r) => ({ name: 'post', polys: toM(r) }));
-const live = () => ITEMS.filter((i) => !state[i.id].hide);
+const live = () => allItems().filter((i) => !state[i.id].hide);
 let measureCache = null, hits = new Set();
 function gapsOf(id, dirs = DIRS) {
   const obs = live().filter((i) => i.id !== id).map((i) => ({ id: i.id, name: i.name, polys: nodes[i.id].polys })).concat(WALLS, POSTS);
@@ -232,7 +246,7 @@ el.addEventListener('pointerdown', (e) => {
   aim(e); const id = pick();
   if (mode === 'walk') { look = { x: e.clientX, y: e.clientY, id, moved: 0 }; el.setPointerCapture(e.pointerId); return; }
   drag = { id, sx: e.clientX, sy: e.clientY, moved: false, before: snap() };
-  if (id && editing && !byId[id].lock) {
+  if (id && editing && !itemOf(id).lock) {
     // Плоскость на высоте захвата, чтобы станок не «убегал» из-под курсора
     const h = mode !== 'plan' && ray.intersectObject(nodes[id].g, true).find((q) => q.object.isMesh), p = mode === 'plan' ? hitGround(0) : h.point;
     Object.assign(drag, { move: true, y: mode === 'plan' ? 0 : p.y, ox: state[id].x - p.x, oz: state[id].z - p.z });
@@ -244,7 +258,7 @@ el.addEventListener('pointermove', (e) => {
     const dx = e.clientX - look.x, dy = e.clientY - look.y; look.moved += Math.abs(dx) + Math.abs(dy); look.x = e.clientX; look.y = e.clientY;
     walk.yaw += dx * 0.005; walk.pitch = Math.max(-0.8, Math.min(0.8, walk.pitch - dy * 0.004)); moved(); return;
   }
-  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && mode !== 'walk') { aim(e); const id = hover(); el.style.cursor = id ? (editing && !byId[id].lock ? 'grab' : 'pointer') : ''; } return; }
+  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && mode !== 'walk') { aim(e); const id = hover(); el.style.cursor = id ? (editing && !itemOf(id).lock ? 'grab' : 'pointer') : ''; } return; }
   if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) { if (!drag.moved && drag.move && sel !== drag.id) select(drag.id); drag.moved = true; }
   if (!drag.move || !drag.moved) return;
   aim(e); const p = hitGround(drag.y); if (!p) return;
@@ -283,23 +297,36 @@ function zoom(f) {
 }
 
 // ---------- Правки ----------
-function edit(id, fn) { if (!editing) return; if (byId[id].lock) { toast('This room is fixed'); return; } const b = snap(); fn(state[id]); sync(id); commit(b); }
+function edit(id, fn) { if (!editing) return; if (itemOf(id)?.lock) { toast('This room is fixed'); return; } const b = snap(); fn(state[id]); sync(id); commit(b); }
+function duplicate(id) {
+  const it = itemOf(id), s = state[id];
+  if (!editing || !it?.dup || !s) return;
+  const b = snap(), base = s.cloneOf || id;
+  let n = 4; while (state[`fixshelf${n}`]) n++;
+  const nid = `fixshelf${n}`, [dx, dz] = rotatePoint(0, 1.1, s.r);
+  const nx = Math.max(0.5, Math.min(STRUCT.w * IN - 0.5, s.x + dx));
+  const nz = Math.max(0.5, Math.min(STRUCT.h * IN - 0.5, s.z + (s.z + dz > STRUCT.h * IN - 0.6 ? -dz : dz)));
+  state[nid] = { x: nx, z: nz, r: s.r, hide: false, cloneOf: base, name: `Fixture Shelf ${n}` };
+  sync(nid); sel = nid; commit(b); toast(`Added Fixture Shelf ${n}`);
+}
 function setEditing(v) {
   if (drag?.moved && drag.move) { commit(drag.before); drag = null; ctl().enabled = true; }
   editing = v; document.body.classList.toggle('editing', v); if (v && mode === 'walk') setMode('orbit'); ui(); resize();
   toast(v ? 'Edit mode: drag machines to move them, Q / E to rotate' : 'Edit mode is off. Machines are locked');
 }
 // Заменяет расстановку целиком; отменяется одним шагом
-function replace(next, msg) { const b = snap(); state = clean(next); syncAll(); commit(b); toast(msg); }
+function replace(next, msg) { const b = snap(); state = clean(next); if (sel && !state[sel]) sel = null; syncAll(); commit(b); toast(msg); }
 const norm = (r) => { r = ((r % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
-const rotate = (id, d) => edit(id, (s) => { s.r = norm(s.r + d); });
+const turn = (id, s, deg) => Object.assign(s, rotateAroundCenter(nodes[id].rects, s, norm(deg)));
+const rotate = (id, d) => edit(id, (s) => { turn(id, s, s.r + d); });
 function select(id) { sel = id; measureCache = null; redraw(); ui(); }
 let tt; function toast(t) { const o = $('#toast'); o.textContent = t; o.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => o.classList.remove('on'), 3200); }
 
 // ---------- Интерфейс ----------
 function listUI() {
   const sec = [['Machines', (i) => i.io], ['Planned machines', (i) => i.plan], ['Areas and equipment', (i) => i.eq]];
-  $('#list').innerHTML = sec.map(([t, f]) => { const a = ITEMS.filter(f); return `<h3>${t} · ${a.length}</h3>` + a.map((i) => `<div class="it${i.id === sel ? ' sel' : ''}${state[i.id].hide ? ' off' : ''}"><button data-s="${i.id}" title="${esc(i.model)}"><span class="dot" style="background:${CONF[i.conf].c}"></span>${esc(i.name)}</button><button class="eye" data-h="${i.id}">${state[i.id].hide ? 'show' : 'hide'}</button></div>`).join(''); }).join('');
+  const items = allItems();
+  $('#list').innerHTML = sec.map(([t, f]) => { const a = items.filter(f); return `<h3>${t} · ${a.length}</h3>` + a.map((i) => `<div class="it${i.id === sel ? ' sel' : ''}${state[i.id].hide ? ' off' : ''}"><button data-s="${i.id}" title="${esc(i.model)}"><span class="dot" style="background:${CONF[i.conf].c}"></span>${esc(i.name)}</button><button class="eye" data-h="${i.id}">${state[i.id].hide ? 'show' : 'hide'}</button></div>`).join(''); }).join('');
 }
 const L = (mm) => fmtLen(mm / 1000, pref.unit).replace(/ \(.*/, '');
 function gapRows(id) {
@@ -309,14 +336,15 @@ const cornerOf = (id) => { const b = bounds(nodes[id].polys); return [b[0], b[1]
 const inUnit = (m) => (pref.unit === 'in' ? (m / IN).toFixed(1) : Math.round(m * 1000));
 function infoUI() {
   const o = $('#info'); o.hidden = !sel; document.body.classList.toggle('has-info', !!sel); if (!sel) return;
-  const i = byId[sel], n = nodes[sel], s = n.spec, st = state[sel], e = CONF[i.conf], [x, z] = cornerOf(sel), lk = i.lock, dis = editing ? '' : ' disabled';
+  const i = itemOf(sel), n = nodes[sel], s = n.spec, st = state[sel], e = CONF[i.conf], [x, z] = cornerOf(sel), lk = i.lock, dis = editing ? '' : ' disabled';
   o.innerHTML = `<button class="x" data-a="close" aria-label="Close">×</button><h2>${esc(i.name)}</h2><p>${esc(s.model)} · ${esc(i.type)}</p>
+  ${editing && !lk ? `<div class="rot-box"><div class="rot"><button data-r="90" aria-label="Rotate 90° left">↺ 90° Left</button><button data-r="180" aria-label="Rotate 180°">↻ 180°</button><button data-r="-90" aria-label="Rotate 90° right">↻ 90° Right</button></div><div class="rot-fine"><button data-r="15" aria-label="Rotate 15° left">↺ 15°</button><button data-r="-15" aria-label="Rotate 15° right">↻ 15°</button></div>${i.dup ? '<button data-a="dup" class="dup-btn">Duplicate</button>' : ''}</div>` : ''}
   <span class="tag" style="background:${e.c}" title="${e.d}">size: ${e.t}</span>${i.plan ? '<span class="tag" style="background:#dc2626">space cleared, machine not delivered yet</span>' : ''}
   <div class="dims"><div><small>Length</small><b>${L(s.w)}</b></div><div><small>Depth</small><b>${L(s.d)}</b></div><div><small>Height</small><b>${L(s.h)}</b></div></div>
   ${s.conv ? `<p>The conveyor adds ${L(s.conv.len)} to the length.</p>` : ''}${i.ls ? `<p>Outline on the drawing: ${L(i.ls[0])} × ${L(i.ls[1])}.</p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}
   ${i.variants ? `<h4>Model variant</h4><select data-v${dis}>${i.variants.map((v) => `<option value="${v.k}"${v.k === st.v ? ' selected' : ''}>${esc(v.t)}</option>`).join('')}</select>` : ''}
   ${lk ? '' : `<h4>Position and rotation</h4><div class="ctl"><label>from left edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="x" type="number"${dis} value="${inUnit(x)}"></label><label>from top edge, ${pref.unit === 'in' ? 'in' : 'mm'}<input data-p="z" type="number"${dis} value="${inUnit(z)}"></label><label>angle, °<br><input data-p="r" type="number" step="5"${dis} value="${+st.r.toFixed(1)}"></label></div>
-  ${editing ? `<div class="rot"><button data-r="90">↺ 90°</button><button data-r="15">↺ 15°</button><button data-r="-15">↻ 15°</button><button data-r="-90">↻ 90°</button></div>` : '<p>Press Edit to move or rotate.</p>'}`}
+  ${editing ? '' : '<p>Press Edit to move or rotate.</p>'}`}
   <h4>Clearances on the plan</h4><table><thead><tr><th></th><th>to nearest</th><th>to wall</th></tr></thead><tbody id="gaps">${gapRows(sel)}</tbody></table>
   ${i.ask ? `<div class="ask"><b>To confirm:</b> ${esc(i.ask)}</div>` : ''}
   ${i.src.length ? `<h4>Size sources</h4><ul>${i.src.map((q) => `<li>${q.u ? `<a href="${esc(q.u)}" target="_blank" rel="noopener">${esc(q.t)}</a>` : esc(q.t)}</li>`).join('')}</ul>` : ''}`;
@@ -331,10 +359,10 @@ function ui() {
 }
 const setPref = (k, v) => { pref[k] = v; if (k === 'list') resize(); write(PREF, pref); measureCache = null; ui(); };
 const ACT = {
-  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'),
+  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
-    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 2, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 3, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     ui(); toast(kept ? 'Saved in this browser and as fmw-layout.json' : 'Saved as fmw-layout.json. This browser does not allow storage');
   },
   saved: () => { const q = read(SAVED); if (q) replace(q, 'Saved arrangement opened. Press Edit to change it'); },
@@ -349,7 +377,7 @@ document.addEventListener('click', (e) => {
 $('#info').addEventListener('change', (e) => {
   const t = e.target; if (!editing) return; if (t.matches('[data-v]')) { const b = snap(); state[sel].v = t.value; sync(sel); commit(b); return; }
   const k = t.dataset.p, v = parseFloat(t.value); if (!k || !Number.isFinite(v)) { infoUI(); return; }
-  edit(sel, (s) => { if (k === 'r') s.r = norm(v); else { const c = cornerOf(sel)[k === 'x' ? 0 : 1]; s[k] = Math.max(0, Math.min((k === 'x' ? STRUCT.w : STRUCT.h) * IN, s[k] + (pref.unit === 'in' ? v * IN : v / 1000) - c)); } }); infoLive();
+  edit(sel, (s) => { if (k === 'r') turn(sel, s, v); else { const c = cornerOf(sel)[k === 'x' ? 0 : 1]; s[k] = Math.max(0, Math.min((k === 'x' ? STRUCT.w : STRUCT.h) * IN, s[k] + (pref.unit === 'in' ? v * IN : v / 1000) - c)); } }); infoLive();
 });
 $('#file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -387,4 +415,4 @@ renderer.setAnimationLoop((t) => {
 });
 syncAll(); resize(); home(); ui();
 // Точка входа для автоматических проверок
-window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); }, get state() { return state; }, nodes, select, setMode, measure, redraw, get editing() { return editing; }, get cam() { return cam; }, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : byId[id].h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };
+window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); }, get state() { return state; }, nodes, select, setMode, measure, redraw, get editing() { return editing; }, get cam() { return cam; }, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : itemOf(id).h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };

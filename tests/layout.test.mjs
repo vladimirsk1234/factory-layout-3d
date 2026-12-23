@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bounds, directionalGap, overlaps, rectPoly, rotatePoint, transformRects } from '../src/geom.js';
+import { bounds, directionalGap, overlaps, rectPoly, rotateAroundCenter, rotatePoint, transformRects } from '../src/geom.js';
 import { ITEMS, STRUCT, defaultState, footprint } from '../src/data.js';
 
 const IN = 0.0254;
@@ -43,7 +43,7 @@ test('новая расстановка: ничего не пересекает�
 
 test('станки стоят по новому чертежу', () => {
   // Центры контуров, снятые с чертежа, в дюймах
-  const C = { p700: [101, 753], p400: [323, 736], p2600a: [574, 730], p2600b: [426, 886], p300: [263, 1040], l2100: [1094, 814], l300: [1307, 381], feeler: [1100, 477], mori: [1336, 535], dnm750: [1111, 611], vx500: [1347, 732], dnm6700: [944, 1025], f650: [1168, 1031], f500: [1359, 950], cmm: [1487, 197], hwacheon: [926, 443], saw1: [806, 108], saw2: [751, 240] };
+  const C = { p700: [101, 753], p400: [323, 736], p2600a: [574, 730], p2600b: [426, 886], p300: [263, 1040], l2100: [1094, 848], l300: [1307, 381], feeler: [1100, 477], mori: [1336, 535], dnm750: [1111, 611], vx500: [1347, 732], dnm6700: [944, 1025], f650: [1168, 1031], f500: [1359, 950], cmm: [1487, 197], hwacheon: [926, 443], saw1: [806, 108], saw2: [751, 240] };
   const st = defaultState();
   for (const id in C) {
     const b = bounds(transformRects(footprint(ITEMS.find((i) => i.id === id)), st[id])), c = [(b[0] + b[2]) / 2 / IN, (b[1] + b[3]) / 2 / IN];
@@ -54,4 +54,17 @@ test('станки стоят по новому чертежу', () => {
 test('пилы стоят под антресолью', () => {
   const st = defaultState(), deck = [rectPoly([671.7, 12, 803.7, 216].map((v) => v * IN))];
   for (const id of ['saw1', 'saw2']) assert.ok(overlaps(transformRects(footprint(ITEMS.find((i) => i.id === id)), st[id]), deck), id);
+});
+
+test('поворот вокруг центра контура не сдвигает асимметричный станок', () => {
+  const st = defaultState();
+  for (const id of ['l2100', 'hwacheon', 'p700']) {
+    const rects = footprint(ITEMS.find((i) => i.id === id)), s0 = st[id];
+    const center = (s) => { const b = bounds(transformRects(rects, s)); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
+    const [cx0, cz0] = center(s0);
+    for (const deg of [90, -90, 180]) {
+      const [cx1, cz1] = center(rotateAroundCenter(rects, s0, s0.r + deg));
+      near(cx1, cx0, 1e-6); near(cz1, cz0, 1e-6);
+    }
+  }
 });

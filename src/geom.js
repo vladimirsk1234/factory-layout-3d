@@ -40,6 +40,13 @@ export function placeByEnvelope(rects, cx, cz, r) {
   return { x: cx - ox, z: cz - oz, r };
 }
 
+// Поворачивает модель к углу nextDeg вокруг центра её собственного контура.
+export function rotateAroundCenter(rects, { x, z, r }, nextDeg) {
+  const e = envelope(rects);
+  const [ox, oz] = rotatePoint((e[0] + e[2]) / 2, (e[1] + e[3]) / 2, r);
+  return placeByEnvelope(rects, x + ox, z + oz, nextDeg);
+}
+
 // Глубина пересечения двух выпуклых полигонов (0 — не пересекаются), теорема о разделяющей оси.
 export function penetration(A, B) {
   let depth = Infinity;
