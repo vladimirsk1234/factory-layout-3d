@@ -1,2 +1,26 @@
-# factory-layout-3d
-3D interactive factory layout for Fine Machine Works
+# Fine Machine Works — 3D-планировка цеха
+
+Интерактивная модель цеха в браузере. Открывается без сервера: достаточно файла `index.html`.
+
+## Управление
+
+- Тяните станок, чтобы переставить. Поворот — `Q` и `E` или кнопки в карточке, шаг 15°, с `Shift` — 90°.
+- Стрелки двигают выбранный станок на 1″, с `Shift` — на 10″. `Alt` при перетаскивании отключает привязку к 1″.
+- `Ctrl+Z` и `Ctrl+Y` — отменить и вернуть.
+- Размеры до соседей и стен пересчитываются на ходу. Красный размер — меньше 600 мм.
+- Расстановка хранится в браузере. «Сохранить» и «Открыть» переносят её файлом.
+
+## Разработка
+
+```bash
+npm ci
+npm run build                 # собирает index.html
+npm test                      # геометрия, данные, пересечения
+npx playwright install chromium ffmpeg
+node tests/e2e.mjs            # проверка в браузере
+```
+
+- `src/data.js` — станки, размеры, источники и места.
+- `src/models.js` — модели, `src/building.js` — здание, `src/app.js` — сцена и интерфейс.
+- `scripts/step2mesh.py` и `scripts/pack_lathes.py` — STEP токарных Doosan → `src/assets/meshes.json`.
+- three.js закреплён на 0.187: на ней собрана Toolroom 3D, а в 0.188 нет `GTAOPass`.
