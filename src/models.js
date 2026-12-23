@@ -1,0 +1,600 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import MESH from './assets/meshes.json';
+
+const matCache = new Map();
+const KIND = {
+  paint: { roughness: 0.62, metalness: 0.05, envMapIntensity: 0.7 },
+  matte: { roughness: 0.93, metalness: 0 },
+  metal: { roughness: 0.6, metalness: 0.3 },
+  gloss: { roughness: 0.55, metalness: 0.05 },
+  glass: { roughness: 0.6, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false },
+  glow: { roughness: 0.5, metalness: 0 },
+};
+
+export function mat(color, kind = 'paint') {
+  const key = `${color}|${kind}`;
+  if (!matCache.has(key)) {
+    const m = new THREE.MeshStandardMaterial({ color, ...KIND[kind] });
+    if (kind === 'glow') { m.emissive = new THREE.Color(color); m.emissiveIntensity = 0.85; }
+    if (kind === 'glass') m.side = THREE.DoubleSide;
+    matCache.set(key, m);
+  }
+  return matCache.get(key);
+}
+
+let osbMat;
+function osb() {
+  if (osbMat) return osbMat;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d'); g.fillStyle = '#c39a62'; g.fillRect(0, 0, 512, 512);
+  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2600; i++) {
+    g.save(); g.translate(rnd() * 512, rnd() * 512); g.rotate(rnd() * Math.PI);
+    g.fillStyle = `hsla(${28 + rnd() * 12},${35 + rnd() * 25}%,${42 + rnd() * 34}%,.55)`;
+    g.fillRect(-14 * rnd() - 5, -2.5, 28, 3 + rnd() * 5); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  osbMat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+  return osbMat;
+}
+
+export function textTexture(text, { color = '#fff', bg = null, font = '800 92px Arial, sans-serif', pad = 24 } = {}) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = font; const w = Math.ceil(g.measureText(text).width) + pad * 2; const h = 128;
+  c.width = w; c.height = h;
+  if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+  g.font = font; g.fillStyle = color; g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillText(text, w / 2, h / 2 + 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return { t, a: w / h };
+}
+
+// Собирает детали и сливает их по материалу, чтобы станок стоил единицы вызовов отрисовки.
+class Kit {
+  constructor() { this.parts = new Map(); this.group = new THREE.Group(); }
+  add(geo, m, x, y, z, rot) {
+    if (geo.index) geo = geo.toNonIndexed();
+    if (rot) geo.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])));
+    geo.translate(x, y, z);
+    if (!this.parts.has(m)) this.parts.set(m, []);
+    this.parts.get(m).push(geo);
+    return this;
+  }
+  // x, z — центр; y — низ детали
+  box(x, y, z, w, h, d, m, o = {}) {
+    const r = o.r ?? 0;
+    const g = r ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)) : new THREE.BoxGeometry(w, h, d);
+    return this.add(g, m, x, y + h / 2, z, o.rot);
+  }
+  // y — низ вертикального цилиндра или ось повёрнутого
+  cyl(x, y, z, r, h, m, o = {}) {
+    return this.add(new THREE.CylinderGeometry(o.r2 ?? r, r, h, o.seg ?? 24), m, x, o.rot ? y : y + h / 2, z, o.rot);
+  }
+  text(str, x, y, z, h, o = {}) {
+    const { t, a } = textTexture(str, o);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(h * a, h), new THREE.MeshStandardMaterial({ map: t, transparent: !o.bg, roughness: 0.5 }));
+    p.position.set(x, y, z); if (o.rot) p.rotation.set(...o.rot);
+    this.group.add(p); return this;
+  }
+  done() {
+    for (const [m, gs] of this.parts) {
+      const mesh = new THREE.Mesh(mergeGeometries(gs.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; })), m);
+      mesh.castShadow = !m.transparent; mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    return this.group;
+  }
+}
+
+const DARK = '#444b55', INK = '#2b3138', STEEL = '#aab2bb', BLUE = '#93afe0', WHITE = '#eceef0', CREAM = '#e9e3d0', GREY = '#8b939c';
+
+function screenPanel(k, x, y, z, w, h, body = DARK) {
+  k.box(x, y, z, w, h, 0.09, mat(body), { r: 0.02 });
+  k.box(x, y + h * 0.52, z + 0.045, w * 0.74, h * 0.38, 0.012, mat('#2b6cb0', 'glow'));
+  k.box(x, y + h * 0.84, z + 0.052, w * 0.7, h * 0.025, 0.006, mat('#7cc4ff', 'glow'));
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) k.box(x - w * 0.3 + i * w * 0.15, y + h * (0.27 + j * 0.07), z + 0.047, w * 0.1, h * 0.045, 0.012, mat('#c9ced4'));
+  k.cyl(x - w * 0.3, y + h * 0.1, z + 0.045, 0.026, 0.04, mat('#c81e1e'), { rot: [Math.PI / 2, 0, 0] });
+  k.cyl(x + w * 0.25, y + h * 0.1, z + 0.045, 0.03, 0.03, mat('#e5e7eb'), { rot: [Math.PI / 2, 0, 0] });
+}
+
+function beacon(k, x, y, z) {
+  k.cyl(x, y, z, 0.012, 0.16, mat(STEEL, 'metal'), { seg: 8 });
+  ['#22c55e', '#f59e0b', '#ef4444'].forEach((c, i) => k.cyl(x, y + 0.16 + i * 0.065, z, 0.028, 0.06, mat(c, 'glow'), { seg: 12 }));
+}
+
+function conveyor(k, s, H = 1.45) {
+  const L = s.conv.len / 1000, sd = s.conv.side, x0 = (sd * s.w) / 2000, z = s.d / 2000 - 0.4, wd = 0.56;
+  const c = mat(DARK), top = Math.min(H, s.h / 1000 * 0.72), head = Math.min(0.5, L * 0.5);
+  const xh = x0 + sd * (L - head / 2), xr = x0 + sd * (L - head);
+  k.box(x0 + sd * Math.min(0.12, L * 0.2) / 2, 0.1, z, Math.min(0.12, L * 0.2) + 0.1, 0.32, wd, c);
+  const dx = xr - (x0 - sd * 0.05), dy = top - 0.42, len = Math.hypot(dx, dy) + 0.16;
+  k.box((xr + x0) / 2, 0.26 + dy / 2 - 0.14, z, len, 0.27, wd, c, { rot: [0, 0, Math.atan2(dy, dx)] });
+  k.box(xh, top - 0.24, z, head, 0.36, wd, c, { r: 0.03 });
+  k.box(xh + sd * head * 0.18, top - 0.42, z, head * 0.55, 0.2, wd * 0.8, mat('#e0a100'));
+  k.cyl(xh, top - 0.2, z - wd / 2 - 0.05, 0.08, 0.1, mat('#2f5fa8'), { rot: [Math.PI / 2, 0, 0] });
+  for (const q of [-1, 1]) k.box(xh - sd * head * 0.3, 0, z + q * wd * 0.42, 0.05, top - 0.2, 0.05, mat(INK));
+  k.box(xh, 0.05, z, head * 0.85, 0.52, wd * 0.88, mat('#3c6ea5'), { r: 0.02 });
+}
+
+const LATHE = {
+  old: { base: INK, band: BLUE, left: CREAM, door: '#444b55', right: CREAM, brand: 'DOOSAN' },
+  lynx300: { base: DARK, band: BLUE, left: '#353a42', door: '#353a42', right: WHITE, brand: 'DOOSAN' },
+  feeler: { base: INK, band: INK, left: '#f3f3f0', door: '#8f979d', edge2: '#12a594', right: '#f3f3f0', brand: 'FEELER' },
+  mori: { base: '#4a5560', band: '#5c6f86', left: '#e6e4dc', door: '#c9ccce', right: '#e6e4dc', brand: 'MORI SEIKI' },
+};
+
+function lathe(s) {
+  const k = new Kit(), P = LATHE[s.look], w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, F = d / 2;
+  const hb = h * 0.2, ht = h * 0.36, uf = F - d * 0.14, ud = d * 0.86, uz = -F + ud / 2;
+  k.box(0, 0, -0.02, w * 0.96, 0.07, d * 0.9, mat(INK));
+  k.box(0, 0.07, 0, w, hb - 0.07, d, mat(P.base), { r: 0.03 });
+  k.box(0, hb, -d * 0.02, w, ht - hb, d * 0.96, mat(P.band), { r: 0.03 });
+  const a = 0.25, b = 0.4, c = 1 - a - b, uh = h - ht;
+  const xl = -w / 2 + (w * a) / 2, xd = -w / 2 + w * (a + b / 2), xr = w / 2 - (w * c) / 2;
+  k.box(xl, ht, uz, w * a - 0.012, uh - 0.05, ud, mat(P.left), { r: 0.035 });
+  k.box(xd, ht, uz - 0.02, w * b, uh - 0.05, ud - 0.04, mat(P.door), { r: 0.02 });
+  k.box(xr, ht, uz, w * c - 0.012, uh - 0.05, ud, mat(P.right), { r: 0.035 });
+  k.box(0, h - 0.06, uz - 0.03, w * 0.985, 0.06, ud * 0.94, mat(DARK), { r: 0.02 });
+  if (P.edge2) k.box(xd + w * b / 2 - 0.05, ht + 0.01, uz + 0.008, 0.09, uh - 0.08, ud + 0.02, mat(P.edge2));
+
+  // Двери: створки, окна, ручки, направляющая
+  const n = 1, dw = w * b;
+  for (let i = 0; i < n; i++) {
+    const x = xd - (w * b) / 2 + dw * (i + 0.5);
+    k.box(x, ht + 0.03, uf, dw - 0.05, uh - 0.14, 0.06, mat(P.door), { r: 0.02 });
+    const ww = dw * 0.52, wh = uh * 0.46;
+    k.box(x - dw * 0.06, ht + uh * 0.3, uf + 0.03, ww + 0.08, wh + 0.08, 0.02, mat(INK), { r: 0.01 });
+    k.box(x - dw * 0.06, ht + uh * 0.3 + 0.04, uf + 0.042, ww, wh, 0.008, mat('#5d7f9c', 'gloss'));
+    k.box(x + dw * 0.4, ht + uh * 0.3, uf + 0.07, 0.035, uh * 0.4, 0.05, mat(STEEL, 'metal'), { r: 0.012 });
+  }
+  k.box(xd, ht - 0.03, uf + 0.03, w * b, 0.03, 0.1, mat(STEEL, 'metal'));
+  k.box(xd, h - 0.115, uf + 0.015, w * b, 0.05, 0.06, mat(INK));
+
+  const pw = Math.min(0.62, Math.max(0.42, w * c * 0.72)), ph = Math.min(uh * 0.86, 1.05);
+  screenPanel(k, xr - w * c * 0.06, ht + (uh - ph) * 0.4, uf + 0.05, pw, ph);
+  // Лючки, решётки и электрошкаф сзади
+  for (let i = 0; i < 6; i++) k.box(xl, ht + uh * 0.2 + i * 0.035, uf + 0.004, w * a * 0.4, 0.012, 0.01, mat(INK));
+  k.box(xl, ht + uh * 0.62, uf + 0.004, w * a * 0.34, uh * 0.16, 0.012, mat(GREY));
+  for (let i = 0; i < Math.max(3, Math.round(w)); i++) {
+    const m = Math.max(3, Math.round(w)), x = -w / 2 + (w * (i + 0.5)) / m;
+    k.box(x, ht + 0.12, -F - 0.004, w / m - 0.08, uh - 0.3, 0.02, mat(P.right), { r: 0.01 });
+    k.box(x + w / m * 0.32, ht + uh * 0.45, -F - 0.02, 0.03, 0.16, 0.02, mat(INK));
+  }
+  k.box(-w * 0.18, h * 0.2, F - 0.005, w * 0.3, h * 0.11, 0.014, mat(P.base)); 
+  beacon(k, w / 2 - 0.12, h - 0.02, uz + ud * 0.25);
+  k.text(P.brand, xd, h - 0.115 - 0.02, uf + 0.052, 0.12, { color: '#f4f6f8' });
+  k.text(s.name.replace(/-\d$/, ''), w * 0.2, (hb + ht) / 2, d * 0.46 + 0.006, Math.min(0.26, (ht - hb) * 0.8), { color: P.band === BLUE ? '#16202e' : '#dfe5ec' });
+  if (s.conv) conveyor(k, s, 1.35);
+  if (s.feeder) feeder(k, s);
+  return k.done();
+}
+
+// Податчик прутка слева от шпинделя
+function feeder(k, s) {
+  const w = s.w / 1000, L = s.feeder.len / 1000, fd = s.feeder.d / 1000, fh = s.feeder.h / 1000, x = -w / 2 - L / 2 - 0.02;
+  // По видео: скруглённый кремовый кожух с тёмными окнами, графитовые низ и задняя крышка
+  k.box(x, 0.05, 0, L * 0.94, fh * 0.58, fd * 0.8, mat('#343a40'), { r: 0.03 });
+  k.box(x, fh * 0.6, fd * 0.12, L - 0.04, fh * 0.4, fd * 0.72, mat('#e4e0d4'), { r: 0.16 });
+  k.box(x, fh * 0.6, -fd * 0.32, L - 0.04, fh * 0.37, fd * 0.34, mat('#454b52'), { r: 0.04 });
+  for (const q of [-1, 1]) k.box(x + q * L * 0.23, fh * 0.68, fd * 0.44, L * 0.36, fh * 0.22, 0.09, mat('#2a3138', 'gloss'), { r: 0.04 });
+  k.box(x, fh * 0.6, fd * 0.5, L * 0.3, 0.05, 0.05, mat(INK), { r: 0.02 });
+  k.box(x - L * 0.2, fh * 0.38, fd * 0.4 + 0.01, 0.1, 0.16, 0.05, mat('#f2c300')); k.cyl(x - L * 0.08, fh * 0.45, fd * 0.4 + 0.03, 0.035, 0.05, mat('#c81e1e'), { rot: [Math.PI / 2, 0, 0], seg: 14 });
+}
+
+// Токарные Doosan из STEP производителя: сетка и точечные детали, которых в STEP нет
+const SCREEN = { l2100: [0.7, 0.98, 0.862, 0.46, 0.75], p2600: [0.79, 1.1, 0.972, 0.42, 0.73], p400: [1.72, 1.23, 1.225, 0.54, 0.54], p700: [2.01, 1.11, 1.475, 0.43, 0.73] };
+function stepLathe(s) {
+  const g = decode(MESH[s.mesh], cad('paint')), k = new Kit(), [x, y, z, w, h] = SCREEN[s.mesh], gl = mat('#c9ced4');
+  k.box(x, y + h * 0.54, z, w * 0.72, h * 0.36, 0.012, mat('#2b6cb0', 'glow'));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) k.box(x - w * 0.32 + i * w * 0.128, y + h * (0.16 + j * 0.08), z, w * 0.09, h * 0.05, 0.012, gl);
+  k.cyl(x - w * 0.32, y + h * 0.07, z, 0.024, 0.03, mat('#c81e1e'), { rot: [Math.PI / 2, 0, 0], seg: 16 });
+  g.updateMatrixWorld(true); const ray = new THREE.Raycaster();
+  // Дверцы наклонены, поэтому надпись ложится на самую переднюю точку под ней
+  for (const [t, tx, ty, th, color] of s.marks || []) {
+    const zs = [-1, 0, 1].flatMap((i) => [-1, 1].map((j) => { ray.set(new THREE.Vector3(tx + i * th * 2.5, ty + (j * th) / 2, 5), new THREE.Vector3(0, 0, -1)); return ray.intersectObject(g, true)[0]?.point.z ?? 0; }));
+    k.text(t, tx, ty, Math.max(...zs) + 0.008, th, { color });
+  }
+  if (s.feeder) feeder(k, s);
+  if (s.conv && s.mesh !== 'l2100') conveyor(k, s, 1.35);
+  beacon(k, s.w / 2000 - 0.25, s.h / 1000 - 0.03, 0);
+  g.add(k.done()); return g;
+}
+
+const VMC = {
+  dnm750: { base: '#2b2f34', strip: '#d5d4cd', left: BLUE, door: '#3b3f44', right: '#3b3f44', head: '#30343a', brand: 'DOOSAN', arm: 1 },
+  dnm: { base: INK, left: BLUE, door: '#343942', right: '#c4c9cf', head: '#343942', brand: 'DOOSAN' },
+  f650: { base: '#1f2226', left: '#e8e6dd', door: '#25282c', right: '#e8e6dd', head: '#2c2f33', brand: 'HYUNDAI WIA', mist: 1 },
+  f500: { base: '#343a43', left: '#e9e5d8', edge: '#26459b', door: '#262a30', right: '#e9e5d8', head: '#e3dfd2', brand: 'HYUNDAI WIA', mist: 1, arm: 1, pend: '#e9e5d8' },
+  kia: { base: '#6e6f6d', left: '#c3c0b4', door: '#5f6266', right: '#c3c0b4', head: '#bdbaae', brand: 'HYUNDAI-KIA', arm: 1, pend: '#c3c0b4', lamp: '#f08a00' },
+  litz: { base: '#4b6472', left: '#eceee9', door: '#dfe3e0', right: '#eceee9', edge: '#1f7a8c', head: '#d5dad8', brand: 'LITZ' },
+};
+
+function vmc(s) {
+  const k = new Kit(), P = VMC[s.look], w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, F = d / 2;
+  const hb = h * 0.17, eh = h * 0.735, ed = d * 0.74, ez = F - 0.1 - ed / 2, sw = w * 0.25, f = F - 0.1, uh = eh - hb;
+  k.box(0, 0, 0, w * 0.97, 0.08, d * 0.96, mat(INK));
+  k.box(0, 0.08, 0, w, hb - 0.08, d, mat(P.base), { r: 0.035 });
+  for (const [sd, c] of [[-1, P.left], [1, P.right]]) {
+    k.box(sd * (w / 2 - sw / 2), hb, ez, sw - 0.01, uh, ed, mat(c), { r: 0.04 });
+    k.box(sd * (w / 2 + 0.002), hb + uh * 0.35, ez, 0.012, uh * 0.4, ed * 0.5, mat(INK), { r: 0.005 });
+    k.box(sd * (w / 2 + 0.006), hb + uh * 0.39, ez, 0.012, uh * 0.32, ed * 0.44, mat('#5d7f9c', 'gloss'));
+  }
+  if (P.edge) for (const q of [-1, 1]) k.box(q * (w / 2 - 0.042), hb + 0.01, ez + ed / 2 - 0.068, 0.1, uh - 0.02, 0.16, mat(P.edge), { r: 0.01 });
+  if (P.strip) k.box(0, hb * 0.98, 0, w + 0.006, uh * 0.17, d * 0.99, mat(P.strip), { r: 0.02 });
+  const cw = w - 2 * sw;
+  k.box(0, hb, ez, cw, uh * 0.3, ed - 0.04, mat(P.door));
+  k.box(0, hb + uh * 0.3, ez - ed / 2 + 0.05, cw, uh * 0.7, 0.1, mat(P.door));
+  k.box(0, eh - 0.1, f - 0.1, cw, 0.1, 0.12, mat(INK));
+  k.box(0, hb + uh * 0.28, f - 0.04, cw, 0.04, 0.12, mat(STEEL, 'metal'));
+  // Рабочая зона видна через открытый верх
+  k.box(0, hb + uh * 0.3, ez + 0.02, cw * 0.86, 0.07, ed * 0.36, mat(STEEL, 'metal'));
+  for (let i = -2; i <= 2; i++) k.box(0, hb + uh * 0.3 + 0.068, ez + 0.02 + i * ed * 0.06, cw * 0.86, 0.006, 0.018, mat(INK));
+  k.box(-cw * 0.12, hb + uh * 0.3 + 0.07, ez + 0.02, 0.24, 0.13, 0.18, mat('#4b5563', 'metal'), { r: 0.01 });
+  for (const sd of [-1, 1]) {
+    k.box(sd * cw / 4, hb + uh * 0.32, f - 0.02, cw / 2 - 0.02, uh * 0.64, 0.05, mat(P.door), { r: 0.015 });
+    k.box(sd * cw / 4, hb + uh * 0.47, f + 0.004, cw * 0.36, uh * 0.4, 0.02, mat(INK), { r: 0.01 });
+    k.box(sd * cw / 4, hb + uh * 0.49, f + 0.014, cw * 0.32, uh * 0.36, 0.008, mat('#6b8dab', 'gloss'));
+    k.box(sd * 0.06, hb + uh * 0.44, f + 0.04, 0.035, uh * 0.42, 0.05, mat(STEEL, 'metal'), { r: 0.012 });
+  }
+  // Колонна и шпиндельная бабка до полной высоты станка
+  const hw = Math.min(0.95, w * 0.26);
+  k.box(0, hb, -F + d * 0.2, hw * 1.15, h * 0.9 - hb, d * 0.22, mat(P.head), { r: 0.03 });
+  k.box(0, h * 0.62, ez - ed * 0.18, hw, h * 0.38, d * 0.36, mat(P.head), { r: 0.05 });
+  k.box(0, h * 0.7, ez - ed * 0.18 + d * 0.18, hw * 0.7, h * 0.2, 0.03, mat(INK), { r: 0.01 });
+  k.cyl(0, h * 0.5, ez - ed * 0.05, 0.1, h * 0.14, mat(STEEL, 'metal'));
+  k.cyl(-hw * 0.95, h * 0.62, ez - ed * 0.2, d * 0.15, 0.4, mat(P.head), { rot: [0, 0, Math.PI / 2], seg: 32 });
+  // Электрошкаф и баки сзади
+  k.box(w * 0.18, hb, -F + d * 0.07, w * 0.56, h * 0.6, d * 0.14, mat(P.right), { r: 0.03 });
+  k.box(-w * 0.33, hb, -F + d * 0.09, w * 0.28, h * 0.32, d * 0.17, mat(GREY), { r: 0.03 });
+  k.box(w * 0.18, hb + h * 0.4, -F - 0.004, 0.3, 0.3, 0.02, mat(INK));
+  if (P.arm) {
+    k.box(w / 2 - sw * 0.5, eh, f - 0.3, 0.09, 0.32, 0.09, mat(STEEL, 'metal'));
+    k.box(w / 2 - sw * 0.5, eh + 0.26, f - 0.12, 0.09, 0.07, 0.45, mat(STEEL, 'metal'));
+    k.box(w / 2 - sw * 0.5, eh - 0.16, f + 0.06, 0.06, 0.46, 0.06, mat(STEEL, 'metal'));
+  }
+  screenPanel(k, w / 2 - sw * 0.5, hb + uh * 0.3, f + 0.045, Math.min(0.56, sw * 0.8), Math.min(uh * 0.56, 1), P.pend || DARK);
+  if (P.mist) {
+    // Туманоуловитель EASYCUT с фильтром-цилиндром, как на видео
+    const mx = w * 0.23, mz = ez + ed * 0.12, my = eh, mh = h - eh;
+    k.box(mx, my, mz, 0.5, mh * 0.5, 0.42, mat('#cfc6ad'), { r: 0.03 }); k.cyl(mx, my + mh * 0.5, mz, 0.17, mh * 0.5, mat('#8f9296')); k.cyl(mx - 0.32, my, mz, 0.09, mh * 0.42, mat('#b9ae90'));
+    k.text('EASYCUT', mx, my + 0.1, mz + 0.215, 0.09, { color: '#1d5fb8', bg: '#eef2f7' });
+  }
+  if (P.lamp) k.cyl(w / 2 - sw * 0.5, eh + 0.33, f - 0.05, 0.075, 0.12, mat(P.lamp, 'glow'));
+  k.text(P.brand, -w / 2 + sw / 2 - 0.03, eh - 0.22, f + 0.006, 0.1, { color: P.left === BLUE ? '#101826' : '#26459b' });
+  if (s.look === 'kia' || s.look[0] === 'f') k.text(s.name, 0, h - 0.24, ez - ed * 0.18 + d * 0.18 + 0.004, 0.17, { color: '#b91c1c', bg: '#f8fafc' });
+  k.text(s.name, 0, P.strip ? hb * 0.5 : hb + uh * 0.15, P.strip ? F + 0.004 : f + 0.004, 0.2, { color: P.door === '#dfe3e0' ? '#26459b' : '#e8edf3' });
+  beacon(k, w / 2 - 0.12, eh, ez);
+  if (s.conv) conveyor(k, s, 1.5);
+  return k.done();
+}
+
+function decode(parts, matFn) {
+  const g = new THREE.Group();
+  for (const p of parts) {
+    const raw = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer;
+    const mm = new Int16Array(raw(p.p)), pos = new Float32Array(mm.length);
+    for (let i = 0; i < mm.length; i++) pos[i] = mm[i] / 1000;
+    let geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(new (p.t === 'u4' ? Uint32Array : Uint16Array)(raw(p.i)), 1));
+    geo = geo.toNonIndexed(); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, matFn(p.c)); m.castShadow = m.receiveShadow = true; g.add(m);
+  }
+  return g;
+}
+
+const hex = (c) => `#${new THREE.Color(...c).getHexString()}`;
+const cad = (kind) => (c) => { const m = mat(hex(c), kind); if (m.side !== THREE.DoubleSide) m.side = THREE.DoubleSide; return m; };
+
+function hermle() {
+  const g = decode(MESH.hermle, cad('paint'));
+  // Дуги дверей и зона выката конвейера в STEP висят над станком; на плане они лежат на полу
+  g.add(decode(MESH.hermleZones, () => zoneMat));
+  const k = new Kit();
+  k.text('HERMLE', -0.35, 2.75, 4.35, 0.26, { color: '#c1121f' });
+  k.text('HS flex', 0.45, 2.75, 4.35, 0.2, { color: '#33383e' });
+  g.add(k.done());
+  return g;
+}
+const zoneMat = new THREE.MeshBasicMaterial({ color: '#b91c1c', side: THREE.DoubleSide });
+
+function ibarmia() {
+  const k = new Kit(), W = 5.5, D = 4.062, F = D / 2, wh = mat('#e9ebec'), lg = mat('#a5a9ac'), dk = mat('#383e42');
+  k.box(0, 0.05, 0.3, W, 0.42, D - 0.6, dk);
+  // Тыльные экраны h = 2430
+  for (let i = 0; i < 6; i++) k.box(-W / 2 + (W / 6) * (i + 0.5), 0.15, -F + 0.03, W / 6 - 0.012, 2.28, 0.05, wh);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.box(s * (W / 2 - 0.03), 0.15, -F + 0.42 + i * 0.85, 0.05, 2.28, 0.835, i % 2 ? lg : wh);
+  // Передняя кабина глубиной 1500 и высотой 2940
+  const cz = F - 0.75;
+  for (const s of [-1, 1]) k.box(s * (W / 2 - 0.45), 0.47, cz, 0.9, 2.47, 1.5, wh, { r: 0.05 });
+  k.box(0, 2.84, cz - 0.1, W - 1.8, 0.1, 1.2, dk);
+  k.box(0, 0.47, F - 0.1, W - 1.8, 0.48, 0.14, lg);
+  for (let i = 0; i < 4; i++) {
+    const x = -1.4 + i * (2.8 / 3) , pw = 0.92;
+    k.box(x, 0.93, F - (i === 0 || i === 3 ? 0.12 : 0.06), pw, 1.95, 0.05, i === 0 || i === 3 ? wh : lg, { r: 0.02 });
+    k.cyl(x, 1.6, F - (i === 0 || i === 3 ? 0.095 : 0.035), 0.345, 0.02, dk, { rot: [Math.PI / 2, 0, 0], seg: 40 });
+    k.cyl(x, 1.6, F - (i === 0 || i === 3 ? 0.085 : 0.025), 0.31, 0.02, mat('#7f9fb8', 'gloss'), { rot: [Math.PI / 2, 0, 0], seg: 40 });
+  }
+  k.box(0, 1.35, F - 0.01, 0.05, 1.0, 0.05, dk, { r: 0.01 });
+  // Стол 3000×850, C-ось и подвижная колонна
+  k.box(-0.3, 0.47, cz - 0.15, 3.2, 0.45, 0.85, dk);
+  k.box(-0.4, 0.92, cz - 0.15, 3, 0.09, 0.85, mat(STEEL, 'metal'));
+  k.cyl(1.45, 0.92, cz - 0.15, 0.4, 0.16, mat(STEEL, 'metal'), { seg: 40 });
+  k.box(0, 1.0, -0.05, W - 0.2, 1.7, 0.08, dk);
+  k.box(-0.3, 0.47, -0.9, 1.2, 2.1, 1.1, wh, { r: 0.05 });
+  k.box(-0.3, 1.5, 0.2, 0.5, 1.0, 0.7, lg, { r: 0.05 });
+  k.cyl(-0.3, 1.2, 0.45, 0.13, 0.5, mat(STEEL, 'metal'));
+  k.box(-0.3, 2.57, -1.3, 1.9, 0.3, 0.5, dk, { r: 0.12 });
+  k.box(-0.3, 2.85, -0.8, 0.8, 0.28, 0.5, lg, { r: 0.05 });
+  // Электрошкаф 790, конвейер до 1630, пульт 840
+  k.box(W / 2 + 0.395, 0.1, -0.21, 0.78, 2.35, 1.2, lg, { r: 0.03 });
+  k.box(W / 2 + 0.5, 0, 1.2, 0.95, 0.4, 1.5, dk, { r: 0.03 });
+  k.box(W / 2 + 0.72, 0.72, 1.2, 1.35, 0.3, 0.62, dk, { rot: [0, 0, 0.98] });
+  k.box(W / 2 + 1.29, 1.48, 1.2, 0.66, 0.35, 0.7, dk, { r: 0.03 });
+  k.box(W / 2 + 1.3, 0.05, 1.2, 0.6, 1.0, 0.66, mat('#1f4e8c'), { r: 0.02 });
+  k.box(2.15, 0, F + 0.35, 0.16, 1.0, 0.16, dk); k.box(2.15, 0.05, F + 0.12, 0.2, 0.12, 0.5, dk);
+  screenPanel(k, 2.15, 0.85, F + 0.72, 0.8, 0.86, '#2b3036');
+  k.text('IBARMIA', -W / 2 + 0.45, 2.3, F + 0.006, 0.24, { color: '#1b1f23' });
+  k.text('ZVH45 L3000 STAR', -W / 2 + 0.45, 2.02, F + 0.006, 0.1, { color: '#8a1c6b' });
+  return k.done();
+}
+
+function cmm(s) {
+  const k = new Kit(), W = s.w / 1000, D = s.d / 1000, H1 = s.h / 1000, H2 = 2.7, F = D / 2, gl = mat('#cfe6ea', 'glass'), al = mat('#d6dade', 'metal'), bk = mat(INK);
+  const n = 5, pw = W / n, xs = [0, 1, 2, 3, 4, 5].map((i) => -W / 2 + i * pw), xs2 = xs[3];
+  k.box(0, 0, 0, W, 0.012, D, mat('#c8cbcd', 'matte'));
+  const t = 0.055;
+  for (const z of [F - t / 2, -F + t / 2]) for (let i = 0; i <= n; i++) k.box(Math.max(-W / 2 + t / 2, Math.min(W / 2 - t / 2, xs[i])), 0, z, t, i <= 3 ? H1 : H2, t, al);
+  for (const x of [-W / 2 + t / 2, W / 2 - t / 2]) k.box(x, 0, 0, t, x < 0 ? H1 : H2, t, al);
+  for (const z of [F - t / 2, -F + t / 2]) {
+    k.box(0, 0, z, W, 0.07, t, al); k.box(0, 0.62, z, W, 0.03, t * 0.7, al); k.box(0, H2 - 0.1, z, W, 0.12, t + 0.01, bk);
+    k.box((-W / 2 + xs2) / 2, H1 - 0.1, z, xs2 + W / 2, 0.1, t + 0.01, bk);
+    for (let i = 0; i < n; i++) k.box(xs[i] + pw / 2, 0.07, z, pw - t, (i < 3 ? H1 : H2) - 0.17, 0.012, gl);
+  }
+  for (const [x, h] of [[-W / 2 + t / 2, H1], [W / 2 - t / 2, H2]]) {
+    k.box(x, 0, 0, t, 0.07, D, al); k.box(x, h - 0.1, 0, t + 0.01, 0.1, D, bk);
+    for (const q of [-1, 1]) k.box(x, 0.07, q * D / 4, 0.012, h - 0.17, D / 2 - t, gl);
+  }
+  k.box(xs2, H2, 0, 0.012, H1 - H2 - 0.1, D - t, gl); k.box(xs2, H2 - 0.1, 0, t, 0.1, D, bk); k.box(xs2, H1 - 0.1, 0, t, 0.1, D, bk);
+  // Дверь в правом торце и световые панели
+  k.box(W / 2 - 0.02, 0.05, F * 0.35, 0.07, 2.15, 0.05, al); k.box(W / 2 - 0.02, 0.05, F * 0.35 - 0.95, 0.07, 2.15, 0.05, al); k.box(W / 2 + 0.02, 1.0, F * 0.35 - 0.12, 0.05, 0.3, 0.03, bk);
+  for (let i = 0; i < 3; i++) for (const q of [-0.8, 0.8]) k.box(xs[i] + pw / 2, H1 - 0.13, q, pw * 0.62, 0.02, 0.6, mat('#ffffff', 'glow'));
+  for (let i = 3; i < 5; i++) for (const q of [-0.8, 0.8]) k.box(xs[i] + pw / 2, H2 - 0.13, q, pw * 0.62, 0.02, 0.6, mat('#ffffff', 'glow'));
+  // Наружный блок кондиционера на низкой крыше
+  k.box(xs2 + 0.75, H2 + 0.02, F - 0.55, 1.2, 0.06, 0.8, al);
+  k.box(xs2 + 0.75, H2 + 0.08, F - 0.55, 1.0, 0.72, 0.6, mat('#d8d2c2'), { r: 0.03 });
+  k.box(xs2 + 0.75, H2 + 0.14, F - 0.24, 0.86, 0.6, 0.02, mat('#8a8371', 'matte'));
+  k.box(xs2 + 0.75, H2 - 0.42, F - 0.2, 1.1, 0.26, 0.2, mat('#eceff1'), { r: 0.04 });
+  // Мостовая CMM: 1277×1908×2777
+  const cx = xs[1] + 0.15, gr = mat('#2c3036', 'gloss');
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(cx + a * 0.42, 0, b * 0.65, 0.14, 0.48, 0.14, bk);
+  k.box(cx, 0.48, 0, 1.0, 0.22, 1.65, gr, { r: 0.01 });
+  for (const a of [-1, 1]) k.box(cx + a * 0.55, 0.62, -0.1, 0.14, 1.12, 0.4, mat('#3a4048'), { r: 0.03 });
+  k.box(cx, 1.62, -0.1, 1.277, 0.26, 0.34, mat('#2f353c'), { r: 0.04 });
+  k.box(cx + 0.1, 1.2, 0.1, 0.24, 1.577, 0.22, mat('#e8ebee'), { r: 0.03 });
+  k.cyl(cx + 0.1, 0.95, 0.1, 0.03, 0.26, mat(STEEL, 'metal')); k.cyl(cx + 0.1, 0.8, 0.1, 0.006, 0.16, mat('#c81e1e'));
+  k.text('HEXAGON', cx - 0.25, 1.75, 0.075, 0.13, { color: '#8fd3c8' });
+  // Рабочее место, гранитный стол с приборами
+  k.box(xs2 - 0.35, 0.72, 0.9, 0.8, 0.04, 0.6, mat('#e5e7eb')); for (const a of [-1, 1]) k.box(xs2 - 0.35 + a * 0.36, 0, 0.9, 0.04, 0.72, 0.5, bk);
+  k.box(xs2 - 0.35, 0.86, 0.8, 0.5, 0.32, 0.03, bk); k.box(xs2 - 0.35, 0.88, 0.82, 0.46, 0.27, 0.01, mat('#2b6cb0', 'glow'));
+  const tx = (xs[3] + xs[5]) / 2 + 0.05;
+  k.box(tx, 0.62, 0.35, 1.9, 0.26, 1.1, gr, { r: 0.01 });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(tx + a * 0.75, 0, 0.35 + b * 0.38, 0.12, 0.62, 0.12, bk);
+  k.box(tx - 0.3, 0.88, 0.2, 0.2, 0.06, 0.2, bk); k.box(tx - 0.3, 0.94, 0.2, 0.06, 0.8, 0.06, mat(STEEL, 'metal')); k.box(tx - 0.22, 1.35, 0.2, 0.16, 0.12, 0.1, bk);
+  k.box(tx + 0.6, 0.88, 0.35, 0.42, 0.3, 0.36, mat('#3b4149'), { r: 0.03 });
+  k.cyl(tx - 0.75, 0.88, 0.6, 0.045, 0.24, mat('#f1f5f9')); k.cyl(tx - 0.6, 0.88, 0.66, 0.045, 0.24, mat('#f1f5f9'));
+  return k.done();
+}
+
+function saw(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, g = mat('#a7acae'), b = mat('#22262b');
+  k.box(-0.1, 0, -0.1, w * 0.8, 0.52, d * 0.42, b, { r: 0.03 });
+  k.box(-0.1, 0.52, -0.1, w * 0.55, 0.267, d * 0.34, b, { r: 0.02 });
+  k.box(-0.05, 0.75, -0.1, w * 0.5, 0.037, d * 0.62, mat(STEEL, 'metal'));
+  for (let i = 0; i < 7; i++) k.cyl(-0.15, 0.755, -d / 2 + 0.06 + i * 0.12, 0.03, 0.62, mat(STEEL, 'metal'), { rot: [0, 0, Math.PI / 2], seg: 12 });
+  k.box(-0.15, 0.1, -d / 2 + 0.4, 0.62, 0.62, 0.05, b);
+  // Пильная рама с двумя шкивами
+  const zf = d * 0.06, tilt = 0.09;
+  k.box(0, h - 0.26, zf, w * 0.98, 0.17, 0.2, g, { r: 0.04, rot: [0, 0, tilt] });
+  k.cyl(-w * 0.36, 0.72, zf, 0.255, 0.16, g, { rot: [Math.PI / 2, 0, 0], seg: 36 });
+  k.cyl(w * 0.36, 0.84, zf, 0.255, 0.16, g, { rot: [Math.PI / 2, 0, 0], seg: 36 });
+  for (const x of [-0.22, 0.32]) k.box(x, 0.82, zf + 0.02, 0.09, 0.36, 0.09, mat(GREY, 'metal'));
+  k.box(0.02, 0.86, zf + 0.02, 0.5, 0.03, 0.006, mat(STEEL, 'metal'));
+  k.box(0.02, 0.79, zf - 0.2, 0.7, 0.16, 0.1, mat(GREY), { r: 0.02 });
+  k.cyl(w * 0.4, 0.95, zf - 0.22, 0.09, 0.26, mat('#5b6168'), { rot: [Math.PI / 2, 0, 0] });
+  // Пульт
+  k.box(w * 0.33, 0, d / 2 - 0.2, 0.52, 0.86, 0.36, b, { r: 0.02 });
+  k.box(w * 0.33, 0.86, d / 2 - 0.2, 0.56, 0.14, 0.38, mat('#d5d8d6'), { r: 0.03, rot: [0.35, 0, 0] });
+  k.box(w * 0.33, 0.97, d / 2 - 0.16, 0.4, 0.03, 0.2, mat('#1f2937'), { rot: [0.35, 0, 0] });
+  for (let i = 0; i < 4; i++) k.cyl(w * 0.33 - 0.15 + i * 0.1, 0.985, d / 2 - 0.1, 0.018, 0.03, mat(['#c81e1e', '#22c55e', '#f59e0b', '#2563eb'][i]), { seg: 12 });
+  k.text('HYD·MECH', -w * 0.2, h - 0.23, zf + 0.108, 0.13, { color: '#1a1a1a', bg: '#f2c300', rot: [0, 0, tilt] });
+  k.text('S-20A', w * 0.22, h - 0.155, zf + 0.108, 0.12, { color: '#b98900', rot: [0, 0, tilt] });
+  return k.done();
+}
+
+function crane(s) {
+  const k = new Kit(), y = mat('#e8a90c'), h = s.h / 1000, L = 4.5;
+  k.cyl(0, 0, 0, 0.36, 0.03, y); k.cyl(0, 0, 0, 0.18, h - 0.1, y, { seg: 32 });
+  k.box(0.26, h - 1.75, 0, 0.14, 1.7, 0.34, y, { r: 0.02 });
+  k.cyl(0, h - 1.7, 0, 0.21, 0.12, y); k.cyl(0, h - 0.3, 0, 0.21, 0.16, y);
+  k.box(L / 2 - 0.2, h - 0.03, 0, L, 0.03, 0.2, y); k.box(L / 2 - 0.2, h - 0.33, 0, L, 0.03, 0.2, y); k.box(L / 2 - 0.2, h - 0.32, 0, L, 0.3, 0.018, y);
+  k.box(L - 0.2, h - 0.38, 0, 0.03, 0.42, 0.3, y);
+  k.box(1.5, h - 0.52, 0, 0.26, 0.24, 0.2, mat('#d9a406')); k.box(1.5, h - 0.8, 0, 0.22, 0.28, 0.18, mat('#c22626'), { r: 0.03 });
+  k.cyl(1.5, 1.7, 0, 0.012, h - 2.5, mat(INK), { seg: 6 }); k.cyl(1.56, 1.2, 0, 0.012, h - 2.0, mat(INK), { seg: 6 });
+  k.box(1.5, 1.55, 0, 0.09, 0.16, 0.05, mat('#c22626')); k.box(1.56, 1.05, 0, 0.07, 0.2, 0.05, mat('#f2c300'));
+  for (const q of [1, -1]) {
+    k.text('KAVERIT', 1.15, h - 0.175, q * 0.012, 0.2, { color: '#fff', bg: '#1f4a9c', rot: [0, q > 0 ? 0 : Math.PI, 0] });
+    k.text('1 TON', 2.35, h - 0.175, q * 0.012, 0.24, { color: '#1a1a1a', rot: [0, q > 0 ? 0 : Math.PI, 0] });
+  }
+  k.text('MAX LIFT 500 KG', 0, 1.9, 0.186, 0.13, { color: '#b91c1c', bg: '#f8fafc' });
+  return k.done();
+}
+
+function mezz(s) {
+  const k = new Kit(), W = s.w / 1000, D = s.d / 1000, H = s.h / 1000, fl = 97 * 0.0254, st = mat('#474d57'), ob = osb(), wood = mat('#d9b57e', 'matte');
+  for (const a of [-1, 1]) for (const b of [-1, 1]) {
+    k.box(a * (W / 2 - 0.12), 0, b * (D / 2 - 0.1), 0.2, fl - 0.3, 0.2, st);
+    k.box(a * (W / 2 - 0.12), 0, b * (D / 2 - 0.1), 0.34, 0.02, 0.34, st);
+    k.box(a * (W / 2 - 0.12), fl - 0.98, b * (D / 2 - 0.45), 0.07, 0.95, 0.07, st, { rot: [b * 0.8, 0, 0] });
+    k.box(a * (W / 2 - 0.47), fl - 0.98, b * (D / 2 - 0.1), 0.07, 0.95, 0.07, st, { rot: [0, 0, -a * 0.8] });
+  }
+  for (const b of [-1, 1]) k.box(0, fl - 0.34, b * (D / 2 - 0.1), W, 0.3, 0.16, st);
+  for (const a of [-1, 1]) k.box(a * (W / 2 - 0.1), fl - 0.34, 0, 0.16, 0.3, D, st);
+  for (let i = 1; i < 6; i++) k.box(0, fl - 0.24, -D / 2 + (D * i) / 6, W - 0.2, 0.18, 0.08, st);
+  k.box(0, fl - 0.05, 0, W, 0.05, D, wood);
+  for (const z of [-1, 0.6, 1.8]) k.box(0, fl - 0.42, z, 1.3, 0.04, 0.12, mat('#ffffff', 'glow'));
+  // Комната из OSB: окно спереди, дверной проём справа. Стены раздельно по граням, чтобы текстура шла в масштабе
+  const y0 = fl, hh = H - fl, x1 = W / 2 - 0.3, z1 = D / 2 - 0.3, x0 = -W / 2 + 0.02, z0 = -D / 2 + 0.02, th = 0.05;
+  const panel = (x, y, z, w, h, d) => {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) + z : p.getX(i) + x) / 1.3, (Math.abs(n.getY(i)) > 0.5 ? p.getZ(i) + z : p.getY(i) + y) / 1.3);
+    k.add(g, ob, x, y + h / 2, z);
+  };
+  const RW = x1 - x0, wx = x0 + 0.75, ww = 1.15, wy = 1.15, wh = 1.0;
+  panel(x0 + 0.375, y0, z1, 0.75, hh, th); panel(wx + ww + (x1 - wx - ww) / 2, y0, z1, x1 - wx - ww, hh, th);
+  panel(wx + ww / 2, y0, z1, ww, wy, th); panel(wx + ww / 2, y0 + wy + wh, z1, ww, hh - wy - wh, th);
+  for (const x of [wx, wx + ww]) k.box(x, y0 + wy, z1, 0.05, wh, 0.12, wood);
+  for (const y of [wy - 0.03, wy + wh]) k.box(wx + ww / 2, y0 + y, z1, ww + 0.1, 0.05, 0.12, wood);
+  const dz = z0 + 0.45, dw = 0.95, dh = 2.05;
+  panel(x1, y0, (z0 + dz) / 2, th, hh, dz - z0); panel(x1, y0, (dz + dw + z1) / 2, th, hh, z1 - dz - dw); panel(x1, y0 + dh, dz + dw / 2, th, hh - dh, dw);
+  k.box(x0 + 0.02, y0, (z0 + z1) / 2, 0.04, hh, z1 - z0, mat('#e7e4dc', 'matte'));
+  k.box((x0 + x1) / 2, y0, z0 + 0.02, RW, hh, 0.04, mat('#e7e4dc', 'matte'));
+  panel((x0 + x1) / 2, H - 0.04, (z0 + z1) / 2, RW + 0.06, 0.04, z1 - z0 + 0.06);
+  // Компрессоры по планировке
+  const px = (x, y) => [(x - 737.7) * 0.0254, (y - 114) * 0.0254];
+  for (const [x, y, w, d, h, c] of [[736.7, 68.5, 2.439, 0.912, 1.6, '#2d5f9e'], [709.3, 160.6, 0.923, 1.528, 1.4, '#2d5f9e'], [770.9, 158, 0.605, 1.826, 1.3, '#59616b']]) {
+    const [cx, cz] = px(x, y); k.box(cx * 0.88, y0, cz * 0.9, w * 0.88, h, d * 0.9, mat(c), { r: 0.05 });
+  }
+  // Ограждение
+  const rail = (ax, az, bx, bz, n) => {
+    const L = Math.hypot(bx - ax, bz - az), al = Math.abs(bx - ax) > 0.1;
+    for (const y of [0.55, 1.08]) k.box((ax + bx) / 2, y0 + y, (az + bz) / 2, al ? L : 0.05, 0.05, al ? 0.05 : L, st);
+    for (let i = 0; i <= n; i++) k.box(ax + ((bx - ax) * i) / n, y0 - 0.25, az + ((bz - az) * i) / n, 0.07, 1.36, 0.05, st);
+  };
+  rail(-W / 2 + 0.1, D / 2 - 0.02, W / 2 - 0.05, D / 2 - 0.02, 3);
+  rail(W / 2 - 0.02, D / 2 - 0.05, W / 2 - 0.02, dz + dw + 0.2, 4);
+  // Лестница у проёма
+  for (const q of [-0.22, 0.22]) k.box(W / 2 + 0.2, 0, dz + dw / 2 + q, 0.04, fl + 1.0, 0.07, mat('#8a4b2b'), { rot: [0, 0, 0.09] });
+  for (let i = 1; i < 11; i++) k.box(W / 2 + 0.36 - i * 0.027, i * 0.29, dz + dw / 2, 0.05, 0.03, 0.44, mat('#8a4b2b'));
+  return k.done();
+}
+
+function table(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  k.box(0, h - 0.06, 0, w, 0.06, d, mat('#c79c63', 'matte'), { r: 0.01 });
+  const long = Math.max(w, d), n = Math.max(1, Math.round(long / 1.4)), ax = w > d;
+  for (let i = 0; i <= n; i++) for (const q of [-1, 1]) {
+    const a = -long / 2 + 0.08 + ((long - 0.16) * i) / n, b = q * (Math.min(w, d) / 2 - 0.08);
+    k.box(ax ? a : b, 0, ax ? b : a, 0.07, h - 0.06, 0.07, mat('#3f73b8'));
+  }
+  k.box(0, 0.22, 0, w - 0.2, 0.03, d - 0.2, mat(GREY));
+  let s0 = 11; const r = () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n * 3; i++) {
+    const a = (r() - 0.5) * (long - 0.7), b = (r() - 0.5) * (Math.min(w, d) - 0.5), z = 0.18 + r() * 0.2;
+    k.box(ax ? a : b, h, ax ? b : a, z * 1.3, 0.08 + r() * 0.18, z, i % 3 ? mat(i % 2 ? '#2563c4' : '#b98a55', 'matte') : mat(STEEL, 'metal'), { r: 0.01 });
+  }
+  return k.done();
+}
+
+function shelf(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, n = Math.max(1, Math.round(w / 1.8)), box = s.goods === 'box';
+  let s0 = 5; const r = () => ((s0 = (s0 * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i <= n; i++) for (const q of [-1, 1]) k.box(-w / 2 + 0.03 + ((w - 0.06) * i) / n, 0, q * (d / 2 - 0.03), 0.05, h, 0.05, mat('#2f5fa8'));
+  for (let j = 0; j < 4; j++) {
+    const y = 0.12 + (j * (h - 0.35)) / 3;
+    k.box(0, y, 0, w, 0.05, d - 0.02, mat('#dd7a1c'));
+    if (j < 3 || box) for (let x = -w / 2 + 0.3; x < w / 2 - 0.2; x += 0.36 + r() * 0.1) {
+      if (r() < 0.12) continue;
+      const bh = box ? 0.2 + r() * 0.2 : 0.1 + r() * 0.24;
+      k.box(x, y + 0.05, 0, 0.3, Math.min(bh, h - y - 0.02), d * (0.55 + r() * 0.25), box ? mat('#bd9260', 'matte') : mat(r() < 0.5 ? '#8d949b' : '#565d66', 'metal'), { r: 0.006 });
+    }
+  }
+  return k.done();
+}
+
+function rack(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, st = mat('#4f6272');
+  const m = [mat(STEEL, 'metal'), mat('#6b7280', 'metal'), mat('#d1d5db', 'metal'), mat('#b98a55', 'matte')];
+  for (let i = 0; i < 4; i++) {
+    const x = -w / 2 + 0.35 + ((w - 0.7) * i) / 3;
+    k.box(x, 0, -d / 2 + 0.1, 0.16, h, 0.2, st); k.box(x, 0, 0, 0.14, 0.12, d, st);
+    for (let j = 0; j < 6; j++) k.box(x, 0.5 + j * 0.42, 0.1, 0.07, 0.07, d - 0.25, st, { rot: [-0.05, 0, 0] });
+  }
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) {
+    const L = w * (0.55 + ((i * 7 + j * 3) % 9) / 20), r = 0.025 + ((i + j) % 4) * 0.012;
+    k.cyl((((i * 5 + j) % 5) - 2) * 0.12, 0.6 + j * 0.42 + r, -d / 2 + 0.32 + i * 0.15, r, L, m[(i + j) % 3], { rot: [0, 0, Math.PI / 2], seg: 10 });
+  }
+  return k.done();
+}
+
+function cabinet(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  k.box(0, 0, 0, w, h, d, mat('#1d2024'), { r: 0.015 });
+  for (const q of [-1, 1]) { k.box(q * w / 4, 0.08, d / 2, w / 2 - 0.02, h - 0.12, 0.02, mat('#2a2e34'), { r: 0.005 }); k.box(q * 0.05, h * 0.45, d / 2 + 0.02, 0.02, 0.2, 0.02, mat(STEEL, 'metal')); }
+  return k.done();
+}
+
+function bench(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000, n = 3;
+  k.box(0, 0.06, 0, w - 0.02, h - 0.12, d - 0.03, mat('#a01d22'), { r: 0.01 });
+  k.box(0, h - 0.06, 0, w, 0.06, d, mat('#31363d'), { r: 0.01 });
+  for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) {
+    const x = -w / 2 + (w * (i + 0.5)) / n, y = 0.1 + j * (h - 0.2) / 5;
+    k.box(x, y, d / 2 - 0.014, w / n - 0.05, (h - 0.2) / 5 - 0.02, 0.02, mat('#b9262c'), { r: 0.004 });
+    k.box(x, y + (h - 0.2) / 5 - 0.055, d / 2, w / n - 0.12, 0.016, 0.015, mat(STEEL, 'metal'));
+  }
+  return k.done();
+}
+
+function granite(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, h = s.h / 1000;
+  k.box(0, h - 0.16, 0, w, 0.16, d, mat('#2c3036', 'gloss'), { r: 0.008 });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) k.box(a * (w / 2 - 0.08), 0, b * (d / 2 - 0.08), 0.07, h - 0.16, 0.07, mat('#3f454c'));
+  return k.done();
+}
+
+function manual(s) {
+  const k = new Kit(), w = s.w / 1000, d = s.d / 1000, n = 2, L = w / n, g = mat('#7c8b86'), dk = mat('#39423f');
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + L * (i + 0.5), z = -0.05;
+    k.box(x - L * 0.32, 0, z, L * 0.2, 0.7, 0.62, dk, { r: 0.02 }); k.box(x + L * 0.32, 0, z, L * 0.14, 0.7, 0.55, dk, { r: 0.02 });
+    k.box(x, 0.62, z, L * 0.86, 0.2, 0.42, mat(STEEL, 'metal')); k.box(x, 0.3, z, L * 0.5, 0.05, 0.6, dk);
+    k.box(x - L * 0.33, 0.7, z, L * 0.2, 0.68, 0.6, g, { r: 0.04 });
+    k.cyl(x - L * 0.2, 1.0, z, 0.17, 0.16, mat('#59616b', 'metal'), { rot: [0, 0, Math.PI / 2] });
+    k.box(x + L * 0.02, 0.8, z + 0.12, 0.42, 0.24, 0.62, g, { r: 0.03 }); k.box(x + L * 0.02, 0.35, z + 0.36, 0.44, 0.45, 0.1, g, { r: 0.02 });
+    k.cyl(x - 0.08, 0.55, z + 0.43, 0.1, 0.03, mat(STEEL, 'metal'), { rot: [Math.PI / 2, 0, 0] });
+    k.box(x + L * 0.33, 0.82, z, 0.38, 0.36, 0.28, g, { r: 0.04 });
+    k.box(x, 0.35, -d / 2 + 0.06, L * 0.8, 1.15, 0.03, mat('#9aa39f'));
+  }
+  return k.done();
+}
+
+const BUILD = {
+  lathe, stepLathe, vmc, hermle, ibarmia, cmm, saw, crane, mezz, table, shelf, rack, cabinet, bench, granite, manual,
+  hwacheon: () => decode(MESH.hwacheon, cad('paint')),
+};
+
+const ghostCache = new Map();
+function ghost(m) {
+  if (!ghostCache.has(m)) {
+    const g = m.clone(); g.transparent = true; g.opacity = m.map ? 0.95 : 0.5; g.depthWrite = false;
+    if (!m.map) g.color.lerp(new THREE.Color('#5aa2ff'), 0.45);
+    ghostCache.set(m, g);
+  }
+  return ghostCache.get(m);
+}
+
+const edgeMat = new THREE.LineBasicMaterial({ color: '#2f6fc0', transparent: true, opacity: 0.55 });
+
+export function buildModel(spec) {
+  const g = BUILD[spec.build](spec);
+  if (spec.plan) {
+    const solid = []; g.traverse((o) => { if (o.isMesh && o.material !== zoneMat) solid.push(o); });
+    for (const o of solid) {
+      if (!o.material.map) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 35), edgeMat));
+      o.material = ghost(o.material); o.castShadow = false;
+    }
+  }
+  return g;
+}

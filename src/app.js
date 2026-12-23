@@ -1,0 +1,369 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { DIRS, IN, bounds, fmtLen, nearest, overlaps, rectPoly, rotatePoint, transformRects } from './geom.js';
+import { CONF, ITEMS, STRUCT, byId, footprint, presetState, specOf } from './data.js';
+import { buildModel } from './models.js';
+import { buildBuilding } from './building.js';
+
+const KEY = 'fmw-layout-v1', PREF = 'fmw-layout-prefs';
+const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const small = () => innerWidth <= 820;
+
+// ---------- Состояние ----------
+function clean(raw) {
+  const st = presetState('now');
+  if (raw && typeof raw === 'object') for (const it of ITEMS) {
+    const s = raw[it.id];
+    if (!s || ![s.x, s.z, s.r].every(Number.isFinite)) continue;
+    st[it.id] = { x: s.x, z: s.z, r: s.r, hide: !!s.hide, v: it.variants?.some((q) => q.k === s.v) ? s.v : it.variants?.[0].k };
+  }
+  return st;
+}
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* хранилище недоступно */ } };
+let state = clean(read(KEY));
+const pref = { dims: 'all', unit: 'mm', names: true, list: !small(), lock: false, over: true, ...read(PREF) };
+let mode = 'orbit', sel = null, undo = [], redo = [];
+const snap = () => JSON.stringify(state);
+function commit(before) {
+  if (before === snap()) return;
+  undo.push(before); if (undo.length > 100) undo.shift(); redo = []; write(KEY, state); ui();
+}
+function restore(json) { state = clean(JSON.parse(json)); write(KEY, state); syncAll(); ui(); }
+
+// ---------- Сцена ----------
+// Свет, экспозиция, фон и постобработка взяты из Toolroom 3D. Точечные лампы оттуда не перенесены: они дают блики на стенах и балках. Там единица — дюйм, а комната короче цеха, поэтому расстояния умножены на K.
+const lite = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) <= 540;
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: lite ? 'low-power' : 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lite ? 1.5 : 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.toneMappingExposure = 0.66;
+$('#view').append(renderer.domElement);
+const BG = new THREE.Color('#1b2431'), BG_PLAN = new THREE.Color('#f1f5f9'), FOG = new THREE.Fog('#1b2431', 110, 260);
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.34;
+const C = new THREE.Vector3((STRUCT.w * IN) / 2 - 4, 0, (STRUCT.h * IN) / 2), K = 0.13;
+scene.add(new THREE.HemisphereLight('#f4f7fb', '#8f877d', 0.4));
+const sun = new THREE.DirectionalLight('#fff3e2', 1.15); sun.position.set(C.x + 70 * K, 430 * K, C.z + 120 * K); sun.target.position.copy(C); sun.castShadow = true;
+sun.shadow.mapSize.setScalar(lite ? 2048 : 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+Object.assign(sun.shadow.camera, { left: -32, right: 32, top: 26, bottom: -26, near: 20, far: 100 });
+const fill = new THREE.DirectionalLight('#d6e6ff', 0.35); fill.position.set(C.x - 120 * K, 260 * K, C.z - 160 * K); fill.target.position.copy(C);
+scene.add(sun, sun.target, fill, fill.target);
+const bld = buildBuilding(scene);
+const persp = new THREE.PerspectiveCamera(46, 1, 0.1, 300), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+let cam = persp;
+const orbit = new OrbitControls(persp, renderer.domElement), flat = new OrbitControls(ortho, renderer.domElement);
+orbit.minPolarAngle = Math.PI / 2 - 1.48; orbit.maxPolarAngle = Math.PI / 2 - 0.08; orbit.minDistance = 2; orbit.maxDistance = 110; orbit.zoomSpeed = 2; orbit.screenSpacePanning = false;
+flat.enableRotate = false; flat.minZoom = 0.6; flat.maxZoom = 14;
+flat.mouseButtons.LEFT = THREE.MOUSE.PAN; flat.touches.ONE = THREE.TOUCH.PAN;
+const composer = lite ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
+const base = new RenderPass(scene, cam), ao = new GTAOPass(scene, cam, 2, 2), bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.1, 0.3, 1.4);
+ao.blendIntensity = 1; ao.updateGtaoMaterial({ radius: 0.45, thickness: 0.3, scale: 1.2 });
+if (composer) for (const q of [base, ao, bloom, new OutputPass()]) composer.addPass(q);
+function draw() {
+  const plan = mode === 'plan';
+  renderer.toneMapping = plan ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; scene.background = plan ? BG_PLAN : BG; scene.fog = plan ? null : FOG;
+  if (!composer) { renderer.render(scene, cam); return; }
+  ao.enabled = bloom.enabled = !plan; base.camera = ao.camera = cam; composer.render();
+}
+let dirty = true; const redraw = () => { dirty = true; };
+orbit.addEventListener('change', redraw); flat.addEventListener('change', redraw);
+
+function home() {
+  const k = Math.max(1, 1.75 / (innerWidth / innerHeight)), d = 47 * k, yaw = -0.2, pitch = 0.9;
+  persp.position.set(C.x + 0.5 + d * Math.cos(pitch) * Math.sin(yaw), d * Math.sin(pitch), C.z + d * Math.cos(pitch) * Math.cos(yaw)); orbit.target.set(C.x + 0.5, 0, C.z); orbit.update();
+  ortho.position.set(C.x + 4, 60, C.z); ortho.up.set(0, 0, -1); flat.target.set(C.x + 4, 0, C.z); ortho.zoom = 1; ortho.updateProjectionMatrix(); flat.update(); redraw();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight, a = w / h, ox = pref.list && !small() ? -133 : 0, oy = -Math.round($('#top').offsetHeight / 2);
+  document.body.style.setProperty('--top', `${$('#top').offsetHeight + 20}px`);
+  orbit.rotateSpeed = (0.0055 * h) / (2 * Math.PI); orbit.panSpeed = (0.0018 * h) / (2 * Math.tan(THREE.MathUtils.degToRad(23)));
+  persp.setViewOffset(w, h, ox, oy, w, h); ortho.setViewOffset(w, h, ox, oy, w, h);
+  renderer.setSize(w, h); composer?.setPixelRatio(renderer.getPixelRatio()); composer?.setSize(w, h); persp.aspect = a; persp.updateProjectionMatrix();
+  const hh = Math.max(17.8, small() ? 27 / a : (27 / a) * (w / (w - 270))); Object.assign(ortho, { left: -hh * a, right: hh * a, top: hh, bottom: -hh }); ortho.updateProjectionMatrix(); redraw();
+}
+
+// ---------- Станки ----------
+const nodes = {};
+const ringMat = { sel: new THREE.LineBasicMaterial({ color: '#1d6fe0' }), hit: new THREE.LineBasicMaterial({ color: '#dc2626' }), plan: new THREE.LineDashedMaterial({ color: '#dc2626', dashSize: 0.25, gapSize: 0.14 }) };
+const fillMat = { sel: new THREE.MeshBasicMaterial({ color: '#1d6fe0', transparent: true, opacity: 0.22, depthWrite: false }), hit: new THREE.MeshBasicMaterial({ color: '#dc2626', transparent: true, opacity: 0.45, depthWrite: false }) };
+function build(it) {
+  const old = nodes[it.id];
+  if (old) { scene.remove(old.g); old.g.traverse((o) => o.geometry?.dispose()); }
+  const spec = specOf(it, state[it.id].v), rects = footprint(spec), g = new THREE.Group();
+  g.add(buildModel(spec));
+  const marks = new THREE.Group(), fills = [], rings = [];
+  for (const [a, b, c, d] of rects) {
+    const q = 0.05, pg = new THREE.PlaneGeometry(c - a + 2 * q, d - b + 2 * q); pg.rotateX(-Math.PI / 2);
+    const f = new THREE.Mesh(pg, fillMat.sel); f.position.set((a + c) / 2, 0.025, (b + d) / 2); fills.push(f);
+    const r = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[a - q, b - q], [c + q, b - q], [c + q, d + q], [a - q, d + q]].map(([x, z]) => new THREE.Vector3(x, 0.03, z))), ringMat.plan);
+    r.computeLineDistances(); rings.push(r); marks.add(f, r);
+  }
+  g.add(marks); g.traverse((o) => { o.userData.id = it.id; }); scene.add(g);
+  nodes[it.id] = { it, spec, rects, g, fills, rings, variant: state[it.id].v, polys: [] };
+}
+function sync(id) {
+  if (nodes[id]?.variant !== state[id].v || !nodes[id]) build(byId[id]);
+  const n = nodes[id], s = state[id];
+  n.g.position.set(s.x, 0, s.z); n.g.rotation.y = THREE.MathUtils.degToRad(s.r); n.g.visible = !s.hide;
+  n.polys = transformRects(n.rects, s); measureCache = null; renderer.shadowMap.needsUpdate = true; redraw();
+}
+const syncAll = () => ITEMS.forEach((i) => sync(i.id));
+
+// ---------- Расстояния ----------
+const toM = (r) => [rectPoly(r.map((v) => v * IN))];
+const WALLS = [...STRUCT.walls.map((w) => ({ name: 'стена', wall: 1, polys: toM(w.slice(0, 4)) })), ...STRUCT.rooms.map((r) => ({ name: r.name || 'стена', wall: 1, polys: toM(r.r) }))];
+const POSTS = STRUCT.posts.map((r) => ({ name: 'колонна', polys: toM(r) }));
+const live = () => ITEMS.filter((i) => !state[i.id].hide);
+let measureCache = null, hits = new Set();
+function gapsOf(id, dirs = DIRS) {
+  const obs = live().filter((i) => i.id !== id).map((i) => ({ id: i.id, name: i.name, polys: nodes[i.id].polys })).concat(WALLS, POSTS);
+  return dirs.map((d) => ({ dir: d, any: nearest(nodes[id].polys, obs, d.v), wall: nearest(nodes[id].polys, WALLS, d.v) }));
+}
+function measure() {
+  if (measureCache) return measureCache;
+  const L = live(), out = [], seen = new Set(); hits = new Set();
+  L.forEach((a, i) => {
+    if ([...WALLS, ...POSTS].some((w) => overlaps(nodes[a.id].polys, w.polys, 0.015))) hits.add(a.id);
+    L.slice(i + 1).forEach((b) => { if (overlaps(nodes[a.id].polys, nodes[b.id].polys, 0.015)) { hits.add(a.id); hits.add(b.id); } });
+  });
+  const push = (g, o) => { if (g && g.d > 0.02) out.push({ ...g, ...o }); };
+  if (sel && pref.dims !== 'off' && !state[sel].hide) for (const g of gapsOf(sel)) {
+    push(g.any, { sel: 1, wall: g.any?.to.wall }); if (g.any) seen.add([sel, g.any.to.id].sort().join('|'));
+    if (g.wall && g.any && !g.any.to.wall) push(g.wall, { sel: 1, wall: 1, far: 1 });
+  }
+  if (pref.dims === 'all') for (const a of L) {
+    if (a.eq || a.id === sel) continue;
+    for (const { dir, any } of gapsOf(a.id)) {
+      if (!any || any.d > 12) continue;
+      const k = any.to.id ? [a.id, any.to.id].sort().join('|') : `${a.id}|${dir.key}`;
+      if (seen.has(k)) continue; seen.add(k); push(any, { wall: any.to.wall });
+    }
+  }
+  for (const id in nodes) {
+    const n = nodes[id], h = hits.has(id), s = id === sel;
+    n.fills.forEach((f) => { f.visible = h || s; f.material = h ? fillMat.hit : fillMat.sel; });
+    n.rings.forEach((r) => { r.visible = h || s || !!n.it.plan; r.material = h ? ringMat.hit : s ? ringMat.sel : ringMat.plan; });
+  }
+  drawLines(out);
+  return (measureCache = out);
+}
+const lineGroup = new THREE.Group(); scene.add(lineGroup);
+const lm = { n: new THREE.MeshBasicMaterial({ color: '#2f72cf' }), w: new THREE.MeshBasicMaterial({ color: '#d07a1c' }), s: new THREE.MeshBasicMaterial({ color: '#0f4fa8', depthTest: false }), sw: new THREE.MeshBasicMaterial({ color: '#b45309', depthTest: false }) };
+const unit = new THREE.BoxGeometry(1, 1, 1);
+function drawLines(list) {
+  lineGroup.clear();
+  for (const m of list) {
+    const mt = m.sel ? (m.wall ? lm.sw : lm.s) : m.wall ? lm.w : lm.n, th = m.sel ? 0.05 : 0.028, y = m.far ? 0.1 : 0.07, hx = Math.abs(m.b[0] - m.a[0]) > Math.abs(m.b[1] - m.a[1]);
+    const add = (x, z, w, d) => { const o = new THREE.Mesh(unit, mt); o.scale.set(w, th * 0.6, d); o.position.set(x, y, z); if (m.sel) o.renderOrder = 5; lineGroup.add(o); };
+    add((m.a[0] + m.b[0]) / 2, (m.a[1] + m.b[1]) / 2, hx ? m.d : th, hx ? th : m.d);
+    for (const p of [m.a, m.b]) add(p[0], p[1], hx ? th : 0.34, hx ? 0.34 : th);
+  }
+}
+
+// Закрыта ли точка на полу корпусом станка: луч камеры против габаритных коробок, дешевле лучей по сетке
+function hidden(x, z) {
+  if (mode === 'plan') return false;
+  const o = cam.position;
+  return live().some((i) => {
+    if (i.plan || OPEN.has(i.id)) return false;
+    const n = nodes[i.id], s = state[i.id], H = n.spec.h / 1000 * 0.9, [ax, az] = rotatePoint(o.x - s.x, o.z - s.z, -s.r), [bx, bz] = rotatePoint(x - s.x, z - s.z, -s.r);
+    return n.rects.some((r) => {
+      let t0 = 0, t1 = 0.995;
+      for (const [a, b, lo, hi] of [[ax, bx, r[0], r[2]], [az, bz, r[1], r[3]], [o.y, 0.1, 0, H]]) {
+        const d = b - a; if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) return false; continue; }
+        const p = (lo - a) / d, q = (hi - a) / d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+      }
+      return t0 < t1;
+    });
+  });
+}
+
+// ---------- Подписи ----------
+const pool = []; const v3 = new THREE.Vector3();
+function labels() {
+  const list = [], W = innerWidth, H = innerHeight;
+  const proj = (x, y, z) => { v3.set(x, y, z).project(cam); return v3.z < 1 && v3.z > -1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.05 ? [(v3.x + 1) * W / 2, (1 - v3.y) * H / 2] : null; };
+  const near = (x, z) => (mode === 'walk' ? Math.hypot(x - cam.position.x, z - cam.position.z) < 11 : true);
+  for (const m of measure()) {
+    const f = m.far ? 0.72 : 0.5, x = m.a[0] + (m.b[0] - m.a[0]) * f, z = m.a[1] + (m.b[1] - m.a[1]) * f, p = near(x, z) && (m.sel || !hidden(x, z)) && proj(x, 0.1, z);
+    if (p) list.push({ p, c: `lb dm${m.wall ? ' wall' : ''}${m.sel ? ' sel' : ''}${m.d < 0.6 ? ' tight' : ''}`, t: fmtLen(m.d, pref.unit).replace(/ \(.*/, ''), pr: m.sel ? 0 : m.wall ? 4 : 3 });
+  }
+  if (pref.names) for (const i of live()) {
+    const s = state[i.id], p = near(s.x, s.z) && proj(s.x, mode === 'walk' ? Math.min(2.2, i.h / 1000) : i.h / 1000 + 0.15, s.z), on = i.id === sel;
+    if (p) list.push({ p, c: `lb nm${i.eq ? ' eq' : ''}${i.plan ? ' plan' : ''}${i.temp ? ' temp' : ''}${on ? ' sel' : ''}`, t: i.plan ? `Будущий: ${i.name}` : i.temp ? `${i.name} · место не задано` : i.name, pr: on ? 0 : i.eq ? 5 : 2 });
+  }
+  // Подписи с меньшим приоритетом уступают место, чтобы текст не накладывался
+  list.sort((a, b) => a.pr - b.pr); const taken = []; let n = 0;
+  for (const l of list) {
+    const w = l.t.length * (l.c.includes('sel') ? 8 : 6.7) + 14, h = 20, r = [l.p[0] - w / 2, l.p[1] - h / 2, l.p[0] + w / 2, l.p[1] + h / 2];
+    if (l.pr && taken.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+    taken.push(r);
+    const el = (pool[n] ??= $('#labels').appendChild(document.createElement('div'))); n++;
+    if (el.className !== l.c) el.className = l.c; if (el.textContent !== l.t) el.textContent = l.t;
+    el.style.transform = `translate(${l.p[0].toFixed(1)}px,${l.p[1].toFixed(1)}px) translate(-50%,-50%)`; el.hidden = false;
+  }
+  for (; n < pool.length; n++) pool[n].hidden = true;
+}
+
+// ---------- Мышь и касания ----------
+const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ptr = new THREE.Vector2();
+const aim = (e) => { ptr.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(ptr, cam); };
+const pick = () => ray.intersectObjects(live().map((i) => nodes[i.id].g), true).find((h) => h.object.isMesh && h.object.visible)?.object.userData.id ?? null;
+const hitGround = (y) => { ground.constant = -y; return ray.ray.intersectPlane(ground, new THREE.Vector3()); };
+let drag = null, look = null; const fingers = new Set(), el = renderer.domElement;
+const ctl = () => (mode === 'plan' ? flat : orbit);
+el.addEventListener('pointerdown', (e) => {
+  fingers.add(e.pointerId);
+  if (fingers.size > 1) { if (drag?.moved) { state = JSON.parse(drag.before); sync(drag.id); } drag = null; if (mode !== 'walk') ctl().enabled = true; return; }
+  if (e.button !== 0) return;
+  aim(e); const id = pick();
+  if (mode === 'walk') { look = { x: e.clientX, y: e.clientY, id, moved: 0 }; el.setPointerCapture(e.pointerId); return; }
+  drag = { id, sx: e.clientX, sy: e.clientY, moved: false, before: snap() };
+  if (id && !pref.lock && !byId[id].lock) {
+    // Плоскость на высоте захвата, чтобы станок не «убегал» из-под курсора
+    const h = ray.intersectObject(nodes[id].g, true)[0], p = mode === 'plan' ? hitGround(0) : h.point;
+    Object.assign(drag, { move: true, y: mode === 'plan' ? 0 : p.y, ox: state[id].x - p.x, oz: state[id].z - p.z });
+    ctl().enabled = false; el.setPointerCapture(e.pointerId);
+  }
+}, { capture: true });
+el.addEventListener('pointermove', (e) => {
+  if (look) {
+    const dx = e.clientX - look.x, dy = e.clientY - look.y; look.moved += Math.abs(dx) + Math.abs(dy); look.x = e.clientX; look.y = e.clientY;
+    walk.yaw += dx * 0.005; walk.pitch = Math.max(-0.8, Math.min(0.8, walk.pitch - dy * 0.004)); redraw(); return;
+  }
+  if (!drag) { if (e.pointerType === 'mouse' && !e.buttons && mode !== 'walk') { aim(e); const id = pick(); el.style.cursor = id ? (pref.lock || byId[id].lock ? 'pointer' : 'grab') : ''; } return; }
+  if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) { if (!drag.moved && drag.move && sel !== drag.id) select(drag.id); drag.moved = true; }
+  if (!drag.move || !drag.moved) return;
+  aim(e); const p = hitGround(drag.y); if (!p) return;
+  const s = state[drag.id], q = (v) => Math.round(v / IN) * IN;
+  s.x = Math.max(0, Math.min(STRUCT.w * IN, e.altKey ? p.x + drag.ox : q(p.x + drag.ox))); s.z = Math.max(0, Math.min(STRUCT.h * IN, e.altKey ? p.z + drag.oz : q(p.z + drag.oz)));
+  el.style.cursor = 'grabbing'; sync(drag.id); infoLive();
+});
+const up = (e) => {
+  fingers.delete(e.pointerId);
+  if (look) { if (look.moved < 5) select(look.id); look = null; return; }
+  if (!drag) return; const d = drag; drag = null; ctl().enabled = true; el.style.cursor = '';
+  if (!d.moved) select(d.id); else if (d.move) commit(d.before);
+};
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+
+// ---------- Прогулка ----------
+const walk = { x: 24, z: 21.9, yaw: 0.75, pitch: -0.1 }, keys = new Set();
+const OPEN = new Set(['mezz', 'crane', 'cmm']);
+const inside = (x, z) => { const me = [rectPoly([x - 0.25, z - 0.25, x + 0.25, z + 0.25])]; return live().some((i) => !i.plan && !OPEN.has(i.id) && overlaps(nodes[i.id].polys, me, 0)); };
+// Сквозь станки не проходим, а вдоль них скользим. Если станок поставили прямо на человека, выйти можно
+function step(dx, dz) {
+  const stuck = inside(walk.x, walk.z);
+  if (stuck || !inside(walk.x + dx, walk.z)) walk.x += dx;
+  if (stuck || !inside(walk.x, walk.z + dz)) walk.z += dz;
+}
+function setMode(m) {
+  mode = m; cam = m === 'plan' ? ortho : persp; orbit.enabled = m === 'orbit'; flat.enabled = m === 'plan';
+  $('#pad').hidden = m !== 'walk'; keys.clear();
+  if (m === 'orbit') home(); if (m === 'walk') toast(matchMedia('(pointer:coarse)').matches ? 'Осмотр — пальцем, ходьба — стрелками внизу слева' : 'WASD или стрелки — ходить, мышь — осмотр'); ui(); redraw();
+}
+function zoom(f) {
+  if (mode === 'walk') { const q = f < 1 ? 0.6 : -0.6; for (let i = 0; i < 2; i++) step(Math.sin(walk.yaw) * q, -Math.cos(walk.yaw) * q); }
+  else if (mode === 'plan') { ortho.zoom = Math.max(0.6, Math.min(14, ortho.zoom / f)); ortho.updateProjectionMatrix(); flat.update(); }
+  else { persp.position.sub(orbit.target).multiplyScalar(f).add(orbit.target); orbit.update(); }
+  redraw();
+}
+
+// ---------- Правки ----------
+function edit(id, fn) { if (byId[id].lock || pref.lock) { toast(byId[id].lock ? 'Помещение закреплено' : 'Станки закреплены. Нажмите «Закрепить», чтобы снять'); return; } const b = snap(); fn(state[id]); sync(id); commit(b); }
+const norm = (r) => { r = ((r % 360) + 360) % 360; return r > 180 ? r - 360 : r; };
+const rotate = (id, d) => edit(id, (s) => { s.r = norm(s.r + d); });
+function select(id) { sel = id; measureCache = null; redraw(); ui(); }
+function preset(p) { const b = snap(); state = presetState(p); syncAll(); commit(b); toast({ now: 'Показана текущая расстановка: CONCRETE и место 2100 по видео', concrete: 'Показана расстановка с чертежа CONCRETE', old: 'Показана расстановка до перестановки (1.jpg)' }[p]); }
+let tt; function toast(t) { const o = $('#toast'); o.textContent = t; o.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => o.classList.remove('on'), 3200); }
+
+// ---------- Интерфейс ----------
+function listUI() {
+  const sec = [['Станки в цехе', (i) => i.io], ['Место не задано', (i) => i.temp], ['Будущие станки', (i) => i.plan], ['Участки и оборудование', (i) => i.eq]];
+  $('#list').innerHTML = sec.map(([t, f]) => { const a = ITEMS.filter(f); return `<h3>${t} · ${a.length}</h3>` + a.map((i) => `<div class="it${i.id === sel ? ' sel' : ''}${state[i.id].hide ? ' off' : ''}"><button data-s="${i.id}" title="${esc(i.model)}"><span class="dot" style="background:${CONF[i.conf].c}"></span>${esc(i.name)}</button><button class="eye" data-h="${i.id}">${state[i.id].hide ? 'показать' : 'скрыть'}</button></div>`).join(''); }).join('');
+}
+const L = (mm) => fmtLen(mm / 1000, pref.unit).replace(/ \(.*/, '');
+function gapRows(id) {
+  return gapsOf(id).map(({ dir, any, wall }) => `<tr><td title="${dir.name} по плану">${dir.arrow}</td><td>${any ? `<b>${fmtLen(any.d, pref.unit)}</b><br>${esc(any.to.name)}` : '—'}</td><td>${wall ? fmtLen(wall.d, pref.unit) : '—'}</td></tr>`).join('');
+}
+const cornerOf = (id) => { const b = bounds(nodes[id].polys); return [b[0], b[1]]; };
+const inUnit = (m) => (pref.unit === 'in' ? (m / IN).toFixed(1) : Math.round(m * 1000));
+function infoUI() {
+  const o = $('#info'); o.hidden = !sel; document.body.classList.toggle('has-info', !!sel); if (!sel) return;
+  const i = byId[sel], n = nodes[sel], s = n.spec, st = state[sel], e = CONF[i.conf], [x, z] = cornerOf(sel), lk = i.lock;
+  o.innerHTML = `<button class="x" data-a="close" aria-label="Закрыть">×</button><h2>${esc(i.name)}</h2><p>${esc(s.model)} · ${esc(i.type)}</p>
+  <span class="tag" style="background:${e.c}" title="${e.d}">размер: ${e.t}</span>${i.plan ? '<span class="tag" style="background:#dc2626">место освобождено, станок ещё не привезли</span>' : ''}${i.temp ? '<span class="tag" style="background:#b45309">место условное</span>' : ''}
+  <div class="dims"><div><small>Длина</small><b>${L(s.w)}</b></div><div><small>Глубина</small><b>${L(s.d)}</b></div><div><small>Высота</small><b>${L(s.h)}</b></div></div>
+  ${s.conv ? `<p>Конвейер добавляет ${L(s.conv.len)} к длине.</p>` : ''}${i.ls ? `<p>Контур на планировке: ${L(i.ls[0])} × ${L(i.ls[1])}.</p>` : ''}${i.note ? `<p>${esc(i.note)}</p>` : ''}
+  ${i.variants ? `<h4>Вариант модели</h4><select data-v>${i.variants.map((v) => `<option value="${v.k}"${v.k === st.v ? ' selected' : ''}>${esc(v.t)}</option>`).join('')}</select>` : ''}
+  ${lk ? '' : `<h4>Положение и поворот</h4><div class="ctl"><label>от левого края, ${pref.unit === 'in' ? '″' : 'мм'}<input data-p="x" type="number" value="${inUnit(x)}"></label><label>от верхнего края, ${pref.unit === 'in' ? '″' : 'мм'}<input data-p="z" type="number" value="${inUnit(z)}"></label><label>угол, °<br><input data-p="r" type="number" step="5" value="${+st.r.toFixed(1)}"></label></div>
+  <div class="rot"><button data-r="90">↺ 90°</button><button data-r="15">↺ 15°</button><button data-r="-15">↻ 15°</button><button data-r="-90">↻ 90°</button></div>`}
+  <h4>Свободное расстояние по плану</h4><table><thead><tr><th></th><th>до ближайшего</th><th>до стены</th></tr></thead><tbody id="gaps">${gapRows(sel)}</tbody></table>
+  ${i.ask ? `<div class="ask"><b>Уточнить:</b> ${esc(i.ask)}</div>` : ''}
+  ${i.src.length ? `<h4>Источники размеров</h4><ul>${i.src.map((q) => `<li>${q.u ? `<a href="${esc(q.u)}" target="_blank" rel="noopener">${esc(q.t)}</a>` : esc(q.t)}</li>`).join('')}</ul>` : ''}`;
+}
+function infoLive() { if (!sel) return; const [x, z] = cornerOf(sel), g = $('#gaps'); if (g) g.innerHTML = gapRows(sel); const a = $('[data-p=x]'), b = $('[data-p=z]'), r = $('[data-p=r]'); if (a) a.value = inUnit(x); if (b) b.value = inUnit(z); if (r) r.value = +state[sel].r.toFixed(1); }
+function ui() {
+  $$('[data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === pref.dims)); $$('[data-u]').forEach((b) => b.classList.toggle('on', b.dataset.u === pref.unit)); $$('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+  $$('[data-t]').forEach((b) => { b.classList.toggle('on', !!pref[b.dataset.t]); b.setAttribute('aria-pressed', !!pref[b.dataset.t]); });
+  $('[data-a=undo]').disabled = !undo.length; $('[data-a=redo]').disabled = !redo.length;
+  $('#list').hidden = !pref.list || (small() && !!sel); listUI(); infoUI(); redraw();
+}
+const setPref = (k, v) => { pref[k] = v; if (k === 'list') resize(); write(PREF, pref); measureCache = null; ui(); };
+const ACT = {
+  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), now: () => preset('now'), concrete: () => preset('concrete'), old: () => preset('old'),
+  undo: () => { if (undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (redo.length) { undo.push(snap()); restore(redo.pop()); } },
+  save: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 1, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); },
+  load: () => $('#file').click(),
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.a) ACT[d.a](); else if (d.d) setPref('dims', d.d); else if (d.u) setPref('unit', d.u); else if (d.m) setMode(d.m); else if (d.t) setPref(d.t, !pref[d.t]);
+  else if (d.r) rotate(sel, +d.r); else if (d.h) { const c = snap(); state[d.h].hide = !state[d.h].hide; if (sel === d.h) sel = null; sync(d.h); commit(c); }
+  else if (d.s) { select(d.s); if (state[d.s].hide) return; const p = state[d.s]; if (mode === 'orbit') { const o = new THREE.Vector3(p.x, 0.5, p.z).sub(orbit.target); orbit.target.add(o); persp.position.add(o); orbit.update(); } else if (mode === 'plan') { ortho.position.x = flat.target.x = p.x; ortho.position.z = flat.target.z = p.z; flat.update(); } redraw(); }
+});
+$('#info').addEventListener('change', (e) => {
+  const t = e.target; if (t.matches('[data-v]')) { const b = snap(); state[sel].v = t.value; sync(sel); commit(b); return; }
+  const k = t.dataset.p, v = parseFloat(t.value); if (!k || !Number.isFinite(v)) { infoUI(); return; }
+  edit(sel, (s) => { if (k === 'r') s.r = norm(v); else { const c = cornerOf(sel)[k === 'x' ? 0 : 1]; s[k] = Math.max(0, Math.min((k === 'x' ? STRUCT.w : STRUCT.h) * IN, s[k] + (pref.unit === 'in' ? v * IN : v / 1000) - c)); } }); infoLive();
+});
+$('#file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const j = JSON.parse(await f.text()); if (j.app !== 'fmw-layout') throw 0; const b = snap(); state = clean(j.items); syncAll(); commit(b); toast('Расстановка открыта'); } catch { toast('Файл не подходит. Нужен файл, сохранённый этой программой'); }
+});
+addEventListener('keydown', (e) => {
+  if (e.target.matches('input,select')) return;
+  if ((e.ctrlKey || e.metaKey) && ['KeyZ', 'KeyY'].includes(e.code)) { e.preventDefault(); ACT[e.code === 'KeyY' || e.shiftKey ? 'redo' : 'undo'](); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { select(null); return; }
+  if (mode === 'walk') { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); redraw(); return; }
+  if (!sel) return; const st = (e.shiftKey ? 10 : 1) * IN, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.code];
+  if (mv) { e.preventDefault(); edit(sel, (s) => { s.x += mv[0]; s.z += mv[1]; }); } else if (e.code === 'KeyQ') rotate(sel, e.shiftKey ? 90 : 15); else if (e.code === 'KeyE') rotate(sel, e.shiftKey ? -90 : -15);
+});
+$$('#pad button').forEach((b) => { b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); keys.add(b.dataset.k); redraw(); }; b.onpointerup = b.onpointercancel = () => keys.delete(b.dataset.k); });
+addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('resize', () => { resize(); ui(); });
+
+// ---------- Цикл: кадр рисуется только при изменениях ----------
+let last = 0;
+renderer.setAnimationLoop((t) => {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  if (mode === 'walk') {
+    const has = (...k) => (k.some((q) => keys.has(q)) ? 1 : 0), f = has('KeyW', 'ArrowUp') - has('KeyS', 'ArrowDown'), r = has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft');
+    if (f || r) { const v = 1.9 * dt * (has('ShiftLeft', 'ShiftRight') ? 2.5 : 1); step((Math.sin(walk.yaw) * f + Math.cos(walk.yaw) * r) * v, (-Math.cos(walk.yaw) * f + Math.sin(walk.yaw) * r) * v); dirty = true; }
+    walk.x = Math.max(0.6, Math.min(39.7, walk.x)); walk.z = Math.max(walk.x < 17.3 ? 14.4 : 0.6, Math.min(28.3, walk.z));
+    persp.position.set(walk.x, 1.63, walk.z); persp.lookAt(walk.x + Math.sin(walk.yaw) * Math.cos(walk.pitch), 1.63 + Math.sin(walk.pitch), walk.z - Math.cos(walk.yaw) * Math.cos(walk.pitch));
+  }
+  if (!dirty) return; dirty = false;
+  bld.cutaway(cam.position, mode); bld.over.visible = pref.over && (mode === 'walk' || (mode === 'orbit' && cam.position.distanceTo(orbit.target) > 22)); measure(); draw(); labels();
+});
+syncAll(); resize(); home(); ui();
+// Точка входа для автоматических проверок
+window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); redraw(); }, get state() { return state; }, nodes, select, setMode, measure, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : byId[id].h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };
