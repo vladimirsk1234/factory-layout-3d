@@ -170,7 +170,7 @@ export function buildBuilding(scene) {
       tg.fillStyle = '#e2e8f0'; tg.font = 'bold 10px Arial'; tg.fillText(nm, x0 + 6, y0 + 13);
     }
     const tvTex = new THREE.CanvasTexture(tvC); tvTex.colorSpace = THREE.SRGBColorSpace;
-    const tvX = M(460), tvY = 2.65, tvZ = M(552.2) + 0.05;
+    const tvX = M(600), tvY = 2.65, tvZ = M(552.2) + 0.05;
     box(walls[6].full, tvX, tvY, tvZ, 1.18, 0.7, 0.06, mat('#111827', 'matte'));
     const tvScr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.62), new THREE.MeshBasicMaterial({ map: tvTex }));
     tvScr.position.set(tvX, tvY + 0.35, tvZ + 0.032);

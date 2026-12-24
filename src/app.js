@@ -6,7 +6,7 @@ import { buildModel } from './models.js';
 import { buildBuilding } from './building.js';
 import { buildWorkers } from './workers.js';
 
-const KEY = 'fmw-layout-v9', SAVED = 'fmw-layout-saved-v9', PREF = 'fmw-layout-prefs';
+const KEY = 'fmw-layout-v10', SAVED = 'fmw-layout-saved-v10', PREF = 'fmw-layout-prefs';
 const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const small = () => innerWidth <= 820;
@@ -448,7 +448,7 @@ const ACT = {
   in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel), del: () => removeItem(sel), spin: () => toggleSpin(),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
-    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 9, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 10, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     ui(); toast(kept ? 'Saved in this browser and as fmw-layout.json' : 'Saved as fmw-layout.json. This browser does not allow storage');
   },
   saved: () => { const q = read(SAVED); if (q) replace(q, 'Saved arrangement opened. Press Edit to change it'); },
