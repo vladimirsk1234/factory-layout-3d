@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fine Machine Works — 3D shop layout</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%2315181d'/><path d='M7 23V9h4l5 7 5-7h4v14h-4v-8l-5 7-5-7v8z' fill='%23ef4444'/></svg>">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#e6ecf3;font:500 13px/1.4 Inter,"Segoe UI",Roboto,Arial,sans-serif;color:#0f172a;-webkit-tap-highlight-color:transparent}
+#view{position:fixed;inset:0;touch-action:none}#view canvas{display:block}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lb{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
+.nm{font-weight:700;font-size:11px;background:rgba(21,24,29,.84);color:#fff;border-radius:6px;padding:2px 7px}
+.nm.eq{background:rgba(255,255,255,.82);color:#374151;font-weight:600;font-size:10px}
+.nm.plan{background:#dc2626}.nm.sel{background:#1d6fe0;font-size:12px}
+.dm{font-weight:700;font-size:11px;background:#fff;color:#0f4fa8;border:1px solid #b9cdea;border-radius:5px;padding:0 5px}
+.dm.wall{color:#9a4b00;border-color:#edc9a0}.dm.sel{font-size:13px;padding:1px 7px;background:#0f4fa8;color:#fff;border-color:#0f4fa8;z-index:3}
+.dm.sel.wall{background:#b45309;border-color:#b45309}.dm.slab{font-size:12px;padding:1px 7px;background:#be123c;color:#fff;border-color:#881337;z-index:4}.dm.tight{background:#dc2626;color:#fff;border-color:#dc2626}
+.card{background:rgba(255,255,255,.94);border:1px solid rgba(15,23,42,.12);border-radius:12px;box-shadow:0 6px 20px rgba(15,23,42,.12)}#list,#info,#zoom{position:fixed}
+button,select,input{font:inherit;color:inherit}
+button{border:0;background:none;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;font-weight:600;white-space:nowrap}
+button:hover{background:#eceff3}button.on{background:#0f172a;color:#fff}button.blue.on{background:#1d6fe0}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid #1d6fe0;outline-offset:1px}
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none;z-index:4}#top .card{pointer-events:auto;padding:4px;display:flex;gap:3px;align-items:center}
+#top #brand{padding:4px 12px;font-weight:800}
+#pad{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,46px);gap:4px}#pad button{height:46px;background:#fffffff0;border-radius:10px;touch-action:none}#pad button:first-child{grid-column:2}#pad button:nth-child(2){grid-column:1}
+.card i{width:1px;height:20px;background:#dfe3e8;margin:0 4px}
+#top small{color:#6b7480;font-weight:600;padding:0 4px 0 8px}
+#edit{background:#1d6fe0;color:#fff;padding:6px 16px}#edit:hover{background:#1559b8}.editing #edit{background:#d97706}#tools{display:flex;gap:3px}
+.editing #view::after{content:"";position:absolute;inset:0;border:3px solid #d97706;pointer-events:none}
+#info input:disabled,#info select:disabled{background:#f3f5f8;color:#6b7480}
+#zoom{right:16px;top:50%;transform:translateY(-50%);background:none;box-shadow:none;display:grid;gap:10px}
+.has-info #zoom{right:344px}
+#zoom button{width:42px;height:42px;padding:0;background:#fff;box-shadow:0 3px 14px rgba(20,28,40,.18);font-size:19px}
+#list{top:var(--top);left:10px;width:252px;max-height:calc(100vh - var(--top) - 12px);overflow:auto;padding:8px}
+#list h3{font-size:11px;color:#6b7480;font-weight:700;padding:8px 8px 3px}
+.it{display:flex;align-items:center;border-radius:9px}.it:hover{background:#f0f2f5}.it.sel{background:#dfeafb}
+.it button:first-child{flex:1;text-align:left;border-radius:9px;padding:5px 8px;overflow:hidden;text-overflow:ellipsis;background:none}
+.it .eye{padding:4px 8px;color:#7b8490;font-size:11px;font-weight:600}.it.off button:first-child{opacity:.4;text-decoration:line-through}
+.dot{display:inline-block;width:8px;height:8px;border-radius:9px;margin-right:7px}
+#info{top:var(--top);right:10px;width:318px;max-height:calc(100vh - var(--top) - 12px);overflow:auto;padding:14px 16px;z-index:5}
+#info h2{font-size:17px;padding-right:30px;line-height:1.25}#info .x{position:absolute;right:8px;top:8px;width:32px;height:32px;padding:0;font-size:18px}
+#info p{color:#5b6470;font-size:12px}.tag{display:inline-block;border-radius:99px;color:#fff;font-size:11px;font-weight:700;padding:1px 8px;margin:6px 4px 0 0}
+.dims{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.dims div{background:#f3f5f8;border-radius:9px;padding:6px 8px}
+.dims small{display:block;color:#6b7480;font-size:10.5px}.dims b{font-size:14px}
+#info h4{font-size:12px;margin:12px 0 4px}#info table{width:100%;border-collapse:collapse;font-size:12px}#info td,#info th{padding:3px 2px;border-bottom:1px solid #eceff3;text-align:left;vertical-align:top}
+#info th{color:#6b7480;font-weight:600;font-size:11px}#info td:nth-child(n+2){font-variant-numeric:tabular-nums}
+.ctl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ctl label{font-size:11px;color:#6b7480}.ctl input,#info select{width:100%;border:1px solid #cfd5dd;border-radius:8px;padding:6px 7px;background:#fff;font-weight:600}
+.rot-box{margin:8px 0 4px;padding:8px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px}
+.rot{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.rot button{background:#fff;border:1px solid #fdba74;padding:9px 4px;border-radius:9px;font-size:13px;font-weight:700;color:#9a3412}.rot button:hover{background:#ffedd5}
+.rot-fine{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px}.rot-fine button{background:#fff;border:1px solid #e2e8f0;padding:6px 4px;border-radius:8px;font-size:12px;color:#334155}.rot-fine button:hover{background:#f1f5f9}
+.dup-btn{flex:1;background:#1d6fe0;color:#fff;padding:8px;border-radius:9px;font-size:13px}.dup-btn:hover{background:#1559b8}
+.del-btn{flex:1;background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;padding:8px;border-radius:9px;font-size:13px;font-weight:700}.del-btn:hover{background:#fecaca}
+.act-row{display:flex;gap:6px;margin-top:6px}
+.ask{background:#fff7e6;border-left:3px solid #e49b0f;border-radius:6px;padding:7px 9px;margin-top:9px;font-size:12px;color:#5a3d00}
+#info a{color:#1458b8}#info ul{padding-left:16px;font-size:12px}
+#toast{position:fixed;top:calc(var(--top) + 4px);left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:99px;padding:8px 16px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw}
+#toast.on{opacity:1}[hidden]{display:none!important}
+@media(max-width:820px){
+ #top{gap:5px;top:6px;left:6px;right:6px}#top #brand,#top small{display:none}#top .card{overflow-x:auto;max-width:100%}#top button{padding:6px 8px}
+ #list{left:6px;max-height:46vh}#zoom,.has-info #zoom{right:8px;top:36%}
+ #info{top:auto;bottom:0;right:0;left:0;width:auto;max-height:44vh;border-radius:16px 16px 0 0}
+}
+</style>
+</head>
+<body>
+<div id="view"></div><div id="labels"></div>
+<div id="top">
+ <div id="brand" class="card">FMW · Shop 3D</div>
+ <div class="card"><button data-m="orbit">3D</button><button data-m="walk">Walk</button><button data-m="plan">Plan</button></div>
+ <div id="tilt-bar" class="card"><button data-tilt="free" title="Free camera tilt">Free</button><button data-tilt="low" title="Lock tilt at 20°">Low</button><button data-tilt="mid" title="Lock tilt at 35°">Mid</button><button data-tilt="high" title="Lock tilt at 55°">High</button><i></i><button data-a="spin" id="spin" class="blue" aria-pressed="false" title="Auto-rotate 360°">Spin</button></div>
+ <div class="card"><button data-a="edit" id="edit" aria-pressed="false">Edit</button><span id="tools" hidden><button data-a="undo" title="Ctrl+Z">Undo</button><button data-a="redo" title="Ctrl+Y">Redo</button><button data-a="reset" title="Back to the layout drawing">Reset layout</button></span><i></i><button data-a="save" title="Keep in this browser and download a file">Save</button><button data-a="saved" title="Open the arrangement saved in this browser">Open saved</button><button data-a="load" title="Open a saved file">Open file</button></div>
+ <div class="card"><small>Dimensions</small><button data-d="all">All</button><button data-d="sel">Selected</button><button data-d="off">Off</button><i></i><button data-u="mm">mm</button><button data-u="in">in</button></div>
+ <div class="card"><button data-t="list" class="blue">List</button><button data-t="names" class="blue">Names</button><button data-t="over" class="blue">Crane</button><button data-t="workers" class="blue">Workers</button></div>
+</div>
+<div id="list" class="card"></div>
+<div id="zoom" class="card"><button data-a="in" aria-label="Zoom in">+</button><button data-a="out" aria-label="Zoom out">−</button><button data-a="home" aria-label="Default view">⟲</button></div>
+<div id="info" class="card" hidden></div>
+<div id="pad" hidden><button data-k="KeyW" aria-label="Forward">▲</button><button data-k="KeyA" aria-label="Left">◀</button><button data-k="KeyS" aria-label="Back">▼</button><button data-k="KeyD" aria-label="Right">▶</button></div>
+<div id="toast" role="status"></div>
+<input id="file" type="file" accept="application/json,.json" hidden>
+<!--BUNDLE-->
+</body>
+</html>
