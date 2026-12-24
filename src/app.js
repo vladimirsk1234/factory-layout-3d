@@ -78,7 +78,11 @@ for (const id in bld.slabs) {
 const persp = new THREE.PerspectiveCamera(46, 1, 0.25, 500), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 let cam = persp;
 const orbit = new OrbitControls(persp, renderer.domElement), flat = new OrbitControls(ortho, renderer.domElement);
-orbit.minPolarAngle = Math.PI / 2 - 1.48; orbit.maxPolarAngle = Math.PI / 2 - 0.08; orbit.minDistance = 2; orbit.maxDistance = 190; orbit.zoomSpeed = 2; orbit.screenSpacePanning = false;
+const FREE_MIN_POLAR = Math.PI / 2 - 1.48, FREE_MAX_POLAR = Math.PI / 2 - 0.08;
+const TILTS = { free: null, low: THREE.MathUtils.degToRad(70), mid: THREE.MathUtils.degToRad(55), high: THREE.MathUtils.degToRad(35) };
+let tilt = 'free', spin = false, tiltAnim = null;
+orbit.minPolarAngle = FREE_MIN_POLAR; orbit.maxPolarAngle = FREE_MAX_POLAR; orbit.minDistance = 2; orbit.maxDistance = 190; orbit.zoomSpeed = 2; orbit.screenSpacePanning = false;
+orbit.autoRotateSpeed = 1.6;
 flat.enableRotate = false; flat.minZoom = 0.6; flat.maxZoom = 14;
 flat.mouseButtons.LEFT = THREE.MOUSE.PAN; flat.touches.ONE = THREE.TOUCH.PAN;
 function draw() {
@@ -317,10 +321,32 @@ function step(dx, dz) {
   if (stuck || !inside(walk.x + dx, walk.z)) walk.x += dx;
   if (stuck || !inside(walk.x, walk.z + dz)) walk.z += dz;
 }
-function setMode(m) {
+function setTilt(k) {
+  if (k !== 'free' && mode !== 'orbit') setMode('orbit', true);
+  tilt = k;
+  const tp = TILTS[k];
+  if (tp == null) {
+    tiltAnim = null;
+    orbit.minPolarAngle = FREE_MIN_POLAR; orbit.maxPolarAngle = FREE_MAX_POLAR;
+  } else {
+    const sph = new THREE.Spherical().setFromVector3(persp.position.clone().sub(orbit.target));
+    orbit.minPolarAngle = Math.min(sph.phi, tp); orbit.maxPolarAngle = Math.max(sph.phi, tp);
+    tiltAnim = { from: sph.phi, to: tp, t0: performance.now(), dur: 320 };
+  }
+  ui(); redraw();
+}
+function toggleSpin() {
+  if (mode !== 'orbit') setMode('orbit', true);
+  spin = !spin; orbit.autoRotate = spin; ui(); redraw();
+}
+function setMode(m, keepTilt = false) {
   mode = m; cam = m === 'plan' ? ortho : persp; orbit.enabled = m === 'orbit'; flat.enabled = m === 'plan';
   $('#pad').hidden = m !== 'walk'; keys.clear();
-  if (m === 'orbit') home(); if (m === 'walk') toast(matchMedia('(pointer:coarse)').matches ? 'Drag to look around, use the arrows below to walk' : 'WASD or arrow keys to walk, drag to look around'); ui(); redraw();
+  if (m !== 'orbit' || !keepTilt) {
+    if (m !== 'orbit') { tilt = 'free'; tiltAnim = null; spin = false; orbit.autoRotate = false; orbit.minPolarAngle = FREE_MIN_POLAR; orbit.maxPolarAngle = FREE_MAX_POLAR; }
+    if (m === 'orbit' && !keepTilt) home();
+  }
+  if (m === 'walk') toast(matchMedia('(pointer:coarse)').matches ? 'Drag to look around, use the arrows below to walk' : 'WASD or arrow keys to walk, drag to look around'); ui(); redraw();
 }
 function zoom(f) {
   if (mode === 'walk') { const q = f < 1 ? 0.6 : -0.6; for (let i = 0; i < 2; i++) step(Math.sin(walk.yaw) * q, -Math.cos(walk.yaw) * q); }
@@ -410,6 +436,8 @@ function infoUI() {
 function infoLive() { if (!sel) return; const [x, z] = cornerOf(sel), g = $('#gaps'); if (g) g.innerHTML = gapRows(sel); const sg = $('#slab-gaps'); if (sg) sg.innerHTML = slabWallRows(sel); const a = $('[data-p=x]'), b = $('[data-p=z]'), r = $('[data-p=r]'); if (a) a.value = inUnit(x); if (b) b.value = inUnit(z); if (r) r.value = +state[sel].r.toFixed(1); }
 function ui() {
   $$('[data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === pref.dims)); $$('[data-u]').forEach((b) => b.classList.toggle('on', b.dataset.u === pref.unit)); $$('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
+  $$('[data-tilt]').forEach((b) => b.classList.toggle('on', mode === 'orbit' && b.dataset.tilt === tilt));
+  const sb = $('#spin'); if (sb) { sb.classList.toggle('on', spin); sb.setAttribute('aria-pressed', spin); }
   $$('[data-t]').forEach((b) => { b.classList.toggle('on', !!pref[b.dataset.t]); b.setAttribute('aria-pressed', !!pref[b.dataset.t]); });
   const eb = $('#edit'); eb.textContent = editing ? 'Done' : 'Edit'; eb.setAttribute('aria-pressed', editing); $('#tools').hidden = !editing; $('[data-a=saved]').disabled = !read(SAVED);
   $('[data-a=undo]').disabled = !undo.length; $('[data-a=redo]').disabled = !redo.length;
@@ -417,7 +445,7 @@ function ui() {
 }
 const setPref = (k, v) => { pref[k] = v; if (k === 'list') resize(); write(PREF, pref); measureCache = null; ui(); };
 const ACT = {
-  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel), del: () => removeItem(sel),
+  in: () => zoom(0.8), out: () => zoom(1.25), home: () => (mode === 'walk' ? setMode('orbit') : home()), close: () => select(null), edit: () => setEditing(!editing), reset: () => replace(null, 'Layout reset to the drawing'), dup: () => duplicate(sel), del: () => removeItem(sel), spin: () => toggleSpin(),
   undo: () => { if (editing && undo.length) { redo.push(snap()); restore(undo.pop()); } }, redo: () => { if (editing && redo.length) { undo.push(snap()); restore(redo.pop()); } },
   save: () => {
     const kept = write(SAVED, state), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'fmw-layout', v: 9, items: state }, null, 1)], { type: 'application/json' })); a.download = 'fmw-layout.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -428,7 +456,7 @@ const ACT = {
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.a) ACT[d.a](); else if (d.d) setPref('dims', d.d); else if (d.u) setPref('unit', d.u); else if (d.m) setMode(d.m); else if (d.t) setPref(d.t, !pref[d.t]);
+  if (d.a) ACT[d.a](); else if (d.tilt) setTilt(d.tilt); else if (d.d) setPref('dims', d.d); else if (d.u) setPref('unit', d.u); else if (d.m) setMode(d.m); else if (d.t) setPref(d.t, !pref[d.t]);
   else if (d.r) rotate(sel, +d.r); else if (d.h) { const c = snap(); state[d.h].hide = !state[d.h].hide; if (sel === d.h) sel = null; sync(d.h); commit(c); }
   else if (d.s) { select(d.s); if (state[d.s].hide) return; const p = state[d.s]; if (mode === 'orbit') { const o = new THREE.Vector3(p.x, 0.5, p.z).sub(orbit.target); orbit.target.add(o); persp.position.add(o); orbit.update(); } else if (mode === 'plan') { ortho.position.x = flat.target.x = p.x; ortho.position.z = flat.target.z = p.z; flat.update(); } redraw(); }
 });
@@ -464,6 +492,20 @@ renderer.setAnimationLoop((t) => {
     walk.x = Math.max(0.6, Math.min(39.7, walk.x)); walk.z = Math.max(walk.x < 17.3 ? 14.4 : 0.6, Math.min(28.3, walk.z));
     persp.position.set(walk.x, 1.63, walk.z); persp.lookAt(walk.x + Math.sin(walk.yaw) * Math.cos(walk.pitch), 1.63 + Math.sin(walk.pitch), walk.z - Math.cos(walk.yaw) * Math.cos(walk.pitch));
   }
+  if (mode === 'orbit' && tiltAnim) {
+    const u = Math.min(1, (performance.now() - tiltAnim.t0) / tiltAnim.dur), e = 1 - (1 - u) ** 3;
+    const sph = new THREE.Spherical().setFromVector3(persp.position.clone().sub(orbit.target));
+    sph.phi = tiltAnim.from + (tiltAnim.to - tiltAnim.from) * e;
+    persp.position.copy(orbit.target).add(new THREE.Vector3().setFromSpherical(sph));
+    if (u >= 1) { orbit.minPolarAngle = orbit.maxPolarAngle = tiltAnim.to; tiltAnim = null; }
+    orbit.update(); moved();
+  }
+  if (mode === 'orbit' && spin && !fingers.size) {
+    const sph = new THREE.Spherical().setFromVector3(persp.position.clone().sub(orbit.target));
+    sph.theta += dt * 0.28;
+    persp.position.copy(orbit.target).add(new THREE.Vector3().setFromSpherical(sph));
+    orbit.update(); moved();
+  }
   const now = performance.now(), moving = now - movedAt < 160;
   const showW = pref.workers && mode !== 'plan';
   workers.group.visible = showW;
@@ -477,4 +519,4 @@ renderer.setAnimationLoop((t) => {
 });
 syncAll(); resize(); home(); ui();
 // Точка входа для автоматических проверок
-window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); }, get state() { return state; }, nodes, workers, select, setMode, measure, redraw, get editing() { return editing; }, get cam() { return cam; }, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : itemOf(id).h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };
+window.__fmw = { view: (x, z, h, dx, dz) => { orbit.target.set(x, 1, z); persp.position.set(x + dx, h, z + dz); orbit.update(); }, get state() { return state; }, nodes, workers, select, setMode, measure, redraw, get editing() { return editing; }, get cam() { return cam; }, orbit, get hits() { measure(); return [...hits]; }, renderer, THREE, screen: (id) => { const s = state[id], v = new THREE.Vector3(s.x, mode === 'plan' ? 0 : itemOf(id).h / 2000, s.z).project(cam); return [(v.x + 1) * innerWidth / 2, (1 - v.y) * innerHeight / 2]; } };
